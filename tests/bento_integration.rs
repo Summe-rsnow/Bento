@@ -8,26 +8,30 @@ use bento::hotkey::{
     bind_global_hotkey, toggle_window_visibility, HotkeyBinding, HotkeyStatus,
 };
 use bento::shell::{
-    autostart_enabled, autostart_tray_item, bind_close_handler, clear_window_progress,
-    desktop_window, init_autostart_for_test, is_window_fullscreen, refresh_autostart,
-    remember_window_placement_with_key, save_window_placement, set_autostart_enabled,
-    set_window_fullscreen, set_window_progress, title_bar_autostart_toggle,
-    title_bar_right_with_theme, title_bar_shell, toggle_window_fullscreen, CloseBehavior,
-    NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
+    autostart_enabled, autostart_tray_item, bento_locale, bind_close_handler,
+    clear_window_progress, close_behavior_submenu, confirm_close_dialog, desktop_window,
+    desktop_window_with_options, init_autostart_for_test, is_window_fullscreen, on_app_quit,
+    refresh_autostart, register_quit_cleanup, remember_window_placement_with_key,
+    restore_and_focus_window, save_window_placement, set_autostart_enabled, set_bento_locale,
+    set_silent_launch_for_test, set_window_fullscreen, set_window_progress,
+    title_bar_autostart_toggle, title_bar_brand_clickable, title_bar_right_with_theme,
+    title_bar_shell, toggle_window_fullscreen, about_icon_button, BentoLocale, CloseBehavior,
+    DesktopWindowOptions, NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
 };
 use bento::ui::{
-    action_busy, hotkey_badge, hotkey_editor, icon_action_spinning_with_tip, icons,
+    action_busy, hotkey_badge, hotkey_editor, icon_action_spinning_with_tip, icons, notice_toast,
     search_input_reactive, segmented_text_group, segmented_text_item, sidebar_nav_item_reactive,
     styled_context_menu, styled_menu, styled_menu_item, styled_menu_item_checked,
     styled_menu_separator, styled_popover, svg_icon, tag_input, ButtonKind, IconKind,
 };
-use bento::DEFAULT_THEME_JSON;
+use bento::updater::{about_dialog_with_tagline, UpdateStatus};
+use bento::{AppMeta, DEFAULT_THEME_JSON};
 use nsh_base::theme;
 use nsh_core::desktop::{
     CloseReason, DesktopCommand, Shortcut, WindowEvent, WindowMode, WindowPlacement, WindowRequest,
     WindowState,
 };
-use nsh_core::element::desktop::current_window;
+use nsh_core::element::desktop::{current_window, set_tray, tray};
 use nsh_core::element::{Environment, Root};
 use nsh_core::platform::{Idiom, Os};
 use nsh_core::prelude::*;
@@ -1353,4 +1357,468 @@ fn ui_v130_controls_and_icons_render_and_update_reactively() {
         .expect("expected checkable menu item");
     let batch = press_node(&mut core2, rtl_item_id);
     assert!(texts_of(&batch).iter().any(|t| t == "menu:rtl"));
+}
+
+#[test]
+fn v140_icons_render_and_quit_cleanup_hooks_fire_on_quit() {
+    thread_local! {
+        static QUIT_EVENTS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+    QUIT_EVENTS.with(|ev| ev.borrow_mut().clear());
+
+    let v140_icons = [
+        ("USERS", icons::USERS),
+        ("USER", icons::USER),
+        ("BOT", icons::BOT),
+        ("KEY", icons::KEY),
+        ("SERVER", icons::SERVER),
+        ("SHIELD", icons::SHIELD),
+        ("WIFI", icons::WIFI),
+        ("GAMEPAD", icons::GAMEPAD),
+        ("FILE_CODE", icons::FILE_CODE),
+        ("PIN", icons::PIN),
+        ("LOG_OUT", icons::LOG_OUT),
+        ("CPU", icons::CPU),
+        ("ROTATE_CW", icons::ROTATE_CW),
+    ];
+    for (name, svg_src) in v140_icons {
+        assert!(svg_src.contains(r#"viewBox="0 0 24 24""#), "{name}");
+        assert!(svg_src.contains(r#"fill="none""#), "{name}");
+        assert!(svg_src.contains(r#"stroke="currentColor""#), "{name}");
+        assert!(svg_src.contains(r#"stroke-width="1.9""#), "{name}");
+        assert!(svg_src.contains(r#"stroke-linecap="round""#), "{name}");
+        assert!(svg_src.contains(r#"stroke-linejoin="round""#), "{name}");
+    }
+
+    let storage = Arc::new(MemoryBackend::default());
+    let mut core = setup_core(storage, desktop_env(None));
+
+    #[component]
+    fn V140IconsAndQuitApp() -> impl IntoElement {
+        register_quit_cleanup(|| {
+            QUIT_EVENTS.with(|ev| ev.borrow_mut().push("sync_cleanup"));
+        });
+        on_app_quit(|| {
+            QUIT_EVENTS.with(|ev| ev.borrow_mut().push("async_quit"));
+            std::future::ready(())
+        });
+
+        view()
+            .flex_1()
+            .flex_row()
+            .child(svg_icon(icons::USERS, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::USER, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::BOT, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::KEY, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::SERVER, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::SHIELD, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::WIFI, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::GAMEPAD, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::FILE_CODE, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::PIN, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::LOG_OUT, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::CPU, 16.0, move || theme().foreground))
+            .child(svg_icon(icons::ROTATE_CW, 16.0, move || theme().foreground))
+    }
+
+    core.mount_root(&Root::of::<V140IconsAndQuitApp>());
+    let _ = core.commit().unwrap();
+    assert!(QUIT_EVENTS.with(|ev| ev.borrow().is_empty()));
+
+    let _ = core.start_quit();
+    QUIT_EVENTS.with(|ev| {
+        let events = ev.borrow();
+        assert!(events.contains(&"sync_cleanup"), "got {events:?}");
+        assert!(events.contains(&"async_quit"), "got {events:?}");
+    });
+}
+
+#[test]
+fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
+    let saved = make_placement(100.0, 80.0, 1024.0, 680.0);
+    let saved_json = serde_json::to_string(&saved).unwrap();
+    let key = "silent.window.placement.v1";
+    let storage = MemoryBackend::seeded([(key, saved_json.clone())]);
+
+    let mut core = setup_core(storage.clone(), desktop_env(None));
+
+    #[component]
+    fn SilentLaunchApp() -> impl IntoElement {
+        set_silent_launch_for_test(true);
+        desktop_window("SilentApp", 820.0, 540.0, 48.0, || {
+            let win = current_window();
+            remember_window_placement_with_key(win.clone(), "silent.window.placement.v1", 820.0, 540.0);
+            bind_close_handler(win.clone(), || CloseBehavior::Tray, || {});
+            view().flex_1().child(
+                view()
+                    .test_id("tray-restore")
+                    .on_press(move || restore_and_focus_window(&win)),
+            )
+        })
+    }
+
+    core.mount_root(&Root::of::<SilentLaunchApp>());
+    let batch = core.commit().unwrap();
+    let win_id = open_window_id(&batch, "main");
+    let cmds: Vec<_> = window_commands(&batch, win_id).into_iter().cloned().collect();
+    assert!(
+        cmds.iter().any(|c| matches!(c, DesktopCommand::OpenWindow(_))),
+        "expected OpenWindow, got {cmds:?}"
+    );
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, DesktopCommand::Request(WindowRequest::Hide))),
+        "expected WindowRequest::Hide on silent launch, got {cmds:?}"
+    );
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, DesktopCommand::Request(WindowRequest::SetPlacement(p)) if *p == saved)),
+        "expected SetPlacement alongside Hide on silent launch, got {cmds:?}"
+    );
+
+    // Hidden state reported by platform must not overwrite saved placement.
+    let hidden_state = make_window_state(make_placement(0.0, 0.0, 960.0, 640.0), false, false, false);
+    send_window_state(&mut core, win_id, hidden_state);
+    let _ = core.commit();
+    assert_eq!(storage.get(key).as_deref(), Some(saved_json.as_str()));
+
+    // Single-instance reopen restores, shows, and focuses the window.
+    core.reopened();
+    let batch = core.commit().unwrap();
+    let reqs: Vec<WindowRequest> = window_commands(&batch, win_id)
+        .into_iter()
+        .filter_map(|cmd| match cmd {
+            DesktopCommand::Request(req) => Some(req.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reqs,
+        vec![
+            WindowRequest::Restore,
+            WindowRequest::Show,
+            WindowRequest::Focus
+        ]
+    );
+
+    // Tray click restore_and_focus_window also restores, shows, and focuses.
+    let mut core_tray = setup_core(Arc::new(MemoryBackend::default()), desktop_env(None));
+    core_tray.mount_root(&Root::of::<SilentLaunchApp>());
+    let init_batch = core_tray.commit().unwrap();
+    let tray_win_id = open_window_id(&init_batch, "main");
+    let tray_btn = find_test_id(&init_batch, "tray-restore");
+    let tray_batch = press_node(&mut core_tray, tray_btn);
+    let tray_reqs: Vec<WindowRequest> = window_commands(&tray_batch, tray_win_id)
+        .into_iter()
+        .filter_map(|cmd| match cmd {
+            DesktopCommand::Request(req) => Some(req.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        tray_reqs,
+        vec![
+            WindowRequest::Restore,
+            WindowRequest::Show,
+            WindowRequest::Focus
+        ]
+    );
+
+    // Normal launch (and explicit start_hidden(false) overriding test signal) does not emit Hide.
+    #[component]
+    fn ExplicitVisibleApp() -> impl IntoElement {
+        set_silent_launch_for_test(true);
+        desktop_window_with_options(
+            "VisibleApp",
+            DesktopWindowOptions::new(820.0, 540.0, 48.0).start_hidden(false),
+            || view().flex_1(),
+        )
+    }
+
+    let mut core_visible = setup_core(Arc::new(MemoryBackend::default()), desktop_env(None));
+    core_visible.mount_root(&Root::of::<ExplicitVisibleApp>());
+    let visible_batch = core_visible.commit().unwrap();
+    let visible_win_id = open_window_id(&visible_batch, "main");
+    assert!(
+        !window_commands(&visible_batch, visible_win_id)
+            .iter()
+            .any(|c| matches!(c, DesktopCommand::Request(WindowRequest::Hide))),
+        "start_hidden(false) must not emit WindowRequest::Hide"
+    );
+}
+
+#[test]
+fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
+    fn dummy_mark(_size: f32) -> AnyElement {
+        view().into_element()
+    }
+
+    const TEST_META: AppMeta = AppMeta {
+        name: "Mango",
+        version: "1.0.0",
+        tagline: "轻量高性能原生本地漫画阅读器",
+        github_repo: "Summe-rsnow/Mango",
+        license: "Apache-2.0",
+        brand_mark: dummy_mark,
+    };
+
+    let storage = Arc::new(MemoryBackend::default());
+    let mut core = setup_core(storage, desktop_env(None));
+
+    #[component]
+    fn I18nApp() -> impl IntoElement {
+        init_autostart_for_test(false);
+        let confirm_open = signal(false);
+        let query = signal("naruto".to_owned());
+        let tags = signal(vec!["Tag1".to_owned()]);
+        let theme_mode = signal(ThemeMode::System);
+        let notices = NoticeCenter::global();
+
+        desktop_window("Mango", 900.0, 600.0, 48.0, move || {
+            let win = current_window();
+            effect(move || {
+                set_tray(tray().menu([
+                    autostart_tray_item(),
+                    close_behavior_submenu(CloseBehavior::Tray, |_| {}),
+                ]));
+            });
+            view()
+                .flex_1()
+                .child(title_bar_shell(
+                    48.0,
+                    title_bar_brand_clickable(TEST_META, || {}),
+                    view(),
+                    title_bar_right_with_theme(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(title_bar_autostart_toggle())
+                            .child(about_icon_button(
+                                TEST_META,
+                                || Some("1.5.0".to_owned()),
+                                || {},
+                            )),
+                        move || theme_mode.get(),
+                        move |next| theme_mode.set(next),
+                    ),
+                ))
+                .child(
+                    view()
+                        .test_id("set-en")
+                        .on_press(|| set_bento_locale(BentoLocale::EnUs)),
+                )
+                .child(
+                    view()
+                        .test_id("set-zh")
+                        .on_press(|| set_bento_locale(BentoLocale::ZhCn)),
+                )
+                .child(
+                    view()
+                        .test_id("toggle-autostart")
+                        .on_press(|| set_autostart_enabled(true)),
+                )
+                .child(
+                    view()
+                        .test_id("open-close-confirm")
+                        .on_press(move || confirm_open.set(true)),
+                )
+                .child(search_input_reactive(
+                    move || query.get(),
+                    "Search",
+                    "Search",
+                    move |v| query.set(v.to_owned()),
+                    move || query.set(String::new()),
+                ))
+                .child(tag_input(
+                    move || tags.get(),
+                    "Tags",
+                    move |next| tags.set(next),
+                ))
+                .child(hotkey_editor(
+                    || HotkeyBinding::default(),
+                    || HotkeyStatus::Disabled,
+                    |_| {},
+                ))
+                .child(notice_toast(
+                    move || notices.current().map(|n| n.text).unwrap_or_default(),
+                    || theme().foreground,
+                    || {},
+                ))
+                .child(about_dialog_with_tagline(
+                    TEST_META,
+                    move || {
+                        if bento_locale() == BentoLocale::EnUs {
+                            "A lightweight native local comic reader"
+                        } else {
+                            TEST_META.tagline
+                        }
+                    },
+                    || UpdateStatus::Idle,
+                    || {},
+                    || {},
+                ))
+                .child(when(move || confirm_open.get(), move || {
+                    confirm_close_dialog(confirm_open, win.clone(), "Mango", |_| {})
+                }))
+        })
+    }
+
+    core.mount_root(&Root::of::<I18nApp>());
+    let init_batch = core.commit().unwrap();
+    let initial_texts = texts_of(&init_batch);
+    for expected in [
+        "轻量高性能原生本地漫画阅读器",
+        "当前版本",
+        "检测更新",
+        "开机自启",
+        "启用全局快捷键",
+        "预设",
+        "应用",
+        "关闭",
+    ] {
+        assert!(
+            initial_texts.iter().any(|t| t == expected),
+            "expected `{expected}` in initial ZhCn texts: {initial_texts:?}"
+        );
+    }
+
+    let a11y_labels_of = |batch: &MountBatch| -> Vec<String> {
+        batch
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                MountItem::AccessibilityLabel {
+                    label: Some(label), ..
+                } => Some(label.to_string()),
+                MountItem::ViewProps { props, .. } => {
+                    props.accessibility.label.as_deref().map(str::to_owned)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let initial_a11y = a11y_labels_of(&init_batch);
+    for expected in ["关于 Mango", "关于", "清空搜索", "移除标签 Tag1", "关闭提示"] {
+        assert!(
+            initial_a11y.iter().any(|l| l == expected),
+            "expected a11y label `{expected}` in initial ZhCn labels: {initial_a11y:?}"
+        );
+    }
+
+    // Switch Bento locale to English live while everything is mounted.
+    let set_en_btn = find_test_id(&init_batch, "set-en");
+    let en_batch = press_node(&mut core, set_en_btn);
+    let en_texts = texts_of(&en_batch);
+    for expected in [
+        "A lightweight native local comic reader",
+        "Version",
+        "License",
+        "Repository",
+        "Updates",
+        "Check for updates",
+        "Open GitHub Releases",
+        "Close",
+        "Launch at login",
+        "Enable global shortcut",
+        "Presets",
+        "Apply",
+    ] {
+        assert!(
+            en_texts.iter().any(|t| t == expected),
+            "expected `{expected}` in EnUs texts: {en_texts:?}"
+        );
+    }
+    let en_a11y = a11y_labels_of(&en_batch);
+    for expected in [
+        "About Mango",
+        "About",
+        "Clear search",
+        "Remove tag Tag1",
+        "Dismiss notice",
+        "System",
+        "Light",
+        "Dark",
+    ] {
+        assert!(
+            en_a11y.iter().any(|l| l == expected),
+            "expected a11y label `{expected}` in EnUs labels: {en_a11y:?}"
+        );
+    }
+
+    // Toggle autostart in EnUs -> toast message is in English.
+    let toggle_btn = find_test_id(&init_batch, "toggle-autostart");
+    let toast_batch = press_node(&mut core, toggle_btn);
+    assert!(
+        texts_of(&toast_batch)
+            .iter()
+            .any(|t| t == "Launch at login enabled"),
+        "expected English autostart toast, got {:?}",
+        texts_of(&toast_batch)
+    );
+
+    // Open confirm_close_dialog in EnUs -> dialog copy is in English.
+    let open_confirm_btn = find_test_id(&init_batch, "open-close-confirm");
+    let confirm_batch = press_node(&mut core, open_confirm_btn);
+    let confirm_texts = texts_of(&confirm_batch);
+    for expected in [
+        "Close Mango",
+        "Minimize to tray",
+        "Exit application",
+        "Don't ask again (changeable in the tray menu)",
+        "Cancel",
+        "Confirm",
+    ] {
+        assert!(
+            confirm_texts.iter().any(|t| t == expected),
+            "expected `{expected}` in EnUs close dialog: {confirm_texts:?}"
+        );
+    }
+
+    // Verify tray menu items reactively switched to English as well.
+    let tray_labels_of = |batch: &MountBatch| -> Vec<String> {
+        fn collect_menu(items: &[nsh_core::desktop::MenuItem], out: &mut Vec<String>) {
+            for item in items {
+                match item {
+                    nsh_core::desktop::MenuItem::Action(action) => out.push(action.label.clone()),
+                    nsh_core::desktop::MenuItem::Submenu { label, items, .. } => {
+                        out.push(label.clone());
+                        collect_menu(items, out);
+                    }
+                    nsh_core::desktop::MenuItem::Separator => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for cmd in desktop_commands(batch) {
+            if let DesktopCommand::SetTray(Some(tray_opts)) = cmd {
+                collect_menu(&tray_opts.menu, &mut out);
+            }
+        }
+        out
+    };
+    assert!(
+        tray_labels_of(&init_batch).iter().any(|l| l == "点击关闭按钮时"),
+        "expected ZhCn tray submenu, got {:?}",
+        tray_labels_of(&init_batch)
+    );
+    let en_tray = tray_labels_of(&en_batch);
+    for expected in [
+        "Launch at login",
+        "When closing",
+        "Ask every time",
+        "Minimize to tray",
+        "Exit application",
+    ] {
+        assert!(
+            en_tray.iter().any(|l| l == expected),
+            "expected `{expected}` in EnUs tray menu: {en_tray:?}"
+        );
+    }
+
+    // Switch back to Chinese live -> verified via set-zh button.
+    let set_zh_btn = find_test_id(&init_batch, "set-zh");
+    let zh_batch = press_node(&mut core, set_zh_btn);
+    assert!(texts_of(&zh_batch).iter().any(|t| t == "当前版本"));
+    assert!(tray_labels_of(&zh_batch).iter().any(|l| l == "点击关闭按钮时"));
 }

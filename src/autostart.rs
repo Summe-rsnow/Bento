@@ -11,7 +11,33 @@ use std::path::{Path, PathBuf};
 
 use nsh_core::prelude::global;
 
+use crate::i18n::{self, bento_locale_untracked, CopyKey};
 use crate::shell::NoticeCenter;
+
+/// Canonical command-line argument passed by Bento autostart entries so launch-at-login
+/// starts minimized/hidden in the system tray rather than popping up a window.
+pub const AUTOSTART_SILENT_ARG: &str = "--silent";
+
+/// Returns `true` if any argument in `args` requests silent startup in the tray
+/// (`--silent`, `--minimized`, or `--tray`).
+pub fn has_silent_launch_arg<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|arg| {
+        matches!(
+            arg.as_ref().trim(),
+            "--silent" | "--minimized" | "--tray"
+        )
+    })
+}
+
+/// Returns `true` if the current process was launched with a silent-startup flag
+/// (`--silent`, `--minimized`, or `--tray`).
+pub fn is_silent_launch() -> bool {
+    has_silent_launch_arg(std::env::args().skip(1))
+}
 
 /// Configuration for registering or querying an application's launch-at-login entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,10 +108,39 @@ impl AutoStartConfig {
         self
     }
 
+    /// Appends [`AUTOSTART_SILENT_ARG`] (`"--silent"`) if not already present.
+    pub fn with_silent_arg(mut self) -> Self {
+        if !self.args.iter().any(|arg| arg == AUTOSTART_SILENT_ARG) {
+            self.args.push(AUTOSTART_SILENT_ARG.to_owned());
+        }
+        self
+    }
+
     /// Returns whether launch-at-login is currently registered under `app_name`
     /// or any entry in [`Self::legacy_names`].
     pub fn is_enabled(&self) -> io::Result<bool> {
         self.is_enabled_with(platform_is_enabled)
+    }
+
+    /// Returns `true` when the canonical `app_name` registration matches this configuration's
+    /// executable path and `args`, and no [`Self::legacy_names`] entries remain.
+    pub fn matches_registration(&self) -> io::Result<bool> {
+        self.matches_registration_with(platform_matches, platform_is_enabled)
+    }
+
+    /// If launch-at-login is already enabled (under `app_name` or any legacy name), ensures
+    /// the registration is migrated/rewritten to match the canonical `app_name`, current
+    /// executable path, and `args` (e.g. adding [`AUTOSTART_SILENT_ARG`]).
+    ///
+    /// Returns `Ok(true)` if an entry was updated/migrated, or `Ok(false)` if disabled or
+    /// already up-to-date.
+    pub fn sync_if_enabled(&self) -> io::Result<bool> {
+        self.sync_if_enabled_with(
+            platform_is_enabled,
+            platform_matches,
+            platform_enable,
+            platform_disable,
+        )
     }
 
     /// Registers launch-at-login under `app_name` (overwriting any previous entry)
@@ -145,6 +200,41 @@ impl AutoStartConfig {
         Ok(())
     }
 
+    fn matches_registration_with(
+        &self,
+        mut matches_fn: impl FnMut(&str, &Path, &[String]) -> io::Result<bool>,
+        mut exists_fn: impl FnMut(&str) -> io::Result<bool>,
+    ) -> io::Result<bool> {
+        let (name, legacy) = self.validated_names()?;
+        let exe = self.resolve_exe_path()?;
+        if !matches_fn(name, &exe, &self.args)? {
+            return Ok(false);
+        }
+        for old in legacy {
+            if exists_fn(old)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn sync_if_enabled_with(
+        &self,
+        mut is_enabled_fn: impl FnMut(&str) -> io::Result<bool>,
+        matches_fn: impl FnMut(&str, &Path, &[String]) -> io::Result<bool>,
+        mut enable_fn: impl FnMut(&str, &Path, &[String]) -> io::Result<()>,
+        mut disable_fn: impl FnMut(&str) -> io::Result<()>,
+    ) -> io::Result<bool> {
+        if !self.is_enabled_with(&mut is_enabled_fn)? {
+            return Ok(false);
+        }
+        if self.matches_registration_with(matches_fn, &mut is_enabled_fn)? {
+            return Ok(false);
+        }
+        self.enable_with(&mut enable_fn, &mut disable_fn)?;
+        Ok(true)
+    }
+
     fn validated_names(&self) -> io::Result<(&str, Vec<&str>)> {
         let canonical = validate_app_name(&self.app_name)?;
         let mut legacy = Vec::with_capacity(self.legacy_names.len());
@@ -182,16 +272,33 @@ impl AutoStartConfig {
 // Surface-global reactive controller
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct AutoStartState {
     app_id: Option<&'static str>,
     legacy_name: Option<&'static str>,
+    args: &'static [&'static str],
     enabled: bool,
     test_mode: bool,
 }
 
-fn config_for(app_id: &str, legacy_name: Option<&str>) -> AutoStartConfig {
-    let mut cfg = AutoStartConfig::new(app_id);
+impl Default for AutoStartState {
+    fn default() -> Self {
+        Self {
+            app_id: None,
+            legacy_name: None,
+            args: &[AUTOSTART_SILENT_ARG],
+            enabled: false,
+            test_mode: false,
+        }
+    }
+}
+
+fn config_for(
+    app_id: &str,
+    legacy_name: Option<&str>,
+    args: &[&str],
+) -> AutoStartConfig {
+    let mut cfg = AutoStartConfig::new(app_id).with_args(args.iter().copied());
     if let Some(legacy) = legacy_name {
         cfg = cfg.with_legacy_name(legacy);
     }
@@ -199,20 +306,42 @@ fn config_for(app_id: &str, legacy_name: Option<&str>) -> AutoStartConfig {
 }
 
 /// Initializes the surface-global reactive auto-start controller for `app_id`
-/// (with an optional `legacy_name` to migrate from) and queries the current OS state.
+/// (with an optional `legacy_name` to migrate from), registering [`AUTOSTART_SILENT_ARG`]
+/// (`"--silent"`) so launch-at-login starts silently in the system tray.
+///
+/// If launch-at-login is already enabled (under `app_id` or `legacy_name`), automatically
+/// migrates/rewrites the entry on startup to ensure the canonical key and `--silent` flag
+/// are present (skipped during `nsh run` dev sessions when `NSH_APP_DIR` is set).
 ///
 /// On OS query error, logs a warning via `log::warn!` and defaults to `false`.
 pub fn init_autostart(app_id: &'static str, legacy_name: Option<&'static str>) {
-    let enabled = match config_for(app_id, legacy_name).is_enabled() {
+    init_autostart_with_args(app_id, legacy_name, &[AUTOSTART_SILENT_ARG]);
+}
+
+/// Variant of [`init_autostart`] specifying explicit launch arguments to register
+/// (defaults to `&[AUTOSTART_SILENT_ARG]` in [`init_autostart`]).
+pub fn init_autostart_with_args(
+    app_id: &'static str,
+    legacy_name: Option<&'static str>,
+    args: &'static [&'static str],
+) {
+    let cfg = config_for(app_id, legacy_name, args);
+    let enabled = match cfg.is_enabled() {
         Ok(v) => v,
         Err(err) => {
             log::warn!("failed to query autostart state for {app_id}: {err}");
             false
         }
     };
+    if enabled && std::env::var_os("NSH_APP_DIR").is_none()
+        && let Err(err) = cfg.sync_if_enabled()
+    {
+        log::warn!("failed to migrate autostart entry for {app_id}: {err}");
+    }
     global::<AutoStartState>().set(AutoStartState {
         app_id: Some(app_id),
         legacy_name,
+        args,
         enabled,
         test_mode: false,
     });
@@ -224,6 +353,7 @@ pub fn init_autostart_for_test(initial: bool) {
     global::<AutoStartState>().set(AutoStartState {
         app_id: None,
         legacy_name: None,
+        args: &[AUTOSTART_SILENT_ARG],
         enabled: initial,
         test_mode: true,
     });
@@ -237,15 +367,15 @@ pub fn autostart_enabled() -> bool {
 /// Re-synchronizes the global auto-start state from the OS (no-op in test mode).
 pub fn refresh_autostart() {
     let state = global::<AutoStartState>();
-    let (test_mode, app_id, legacy_name) =
-        state.with_untracked(|s| (s.test_mode, s.app_id, s.legacy_name));
+    let (test_mode, app_id, legacy_name, args) =
+        state.with_untracked(|s| (s.test_mode, s.app_id, s.legacy_name, s.args));
     if test_mode {
         return;
     }
     let Some(app_id) = app_id else {
         return;
     };
-    match config_for(app_id, legacy_name).is_enabled() {
+    match config_for(app_id, legacy_name, args).is_enabled() {
         Ok(actual) => {
             state.update(|s| {
                 if s.enabled != actual {
@@ -265,40 +395,47 @@ pub fn refresh_autostart() {
 /// In test mode, updates the reactive signal in memory without touching the OS.
 pub fn set_global_autostart_enabled(enabled: bool) {
     let state = global::<AutoStartState>();
-    let (test_mode, app_id, legacy_name) =
-        state.with_untracked(|s| (s.test_mode, s.app_id, s.legacy_name));
+    let (test_mode, app_id, legacy_name, args) =
+        state.with_untracked(|s| (s.test_mode, s.app_id, s.legacy_name, s.args));
+    let locale = bento_locale_untracked();
 
     if test_mode {
         state.update(|s| s.enabled = enabled);
-        NoticeCenter::global().notify_ok(if enabled {
-            "已开启开机自启"
-        } else {
-            "已关闭开机自启"
-        });
+        NoticeCenter::global().notify_ok(i18n::tr(
+            locale,
+            if enabled {
+                CopyKey::AutoStartEnabled
+            } else {
+                CopyKey::AutoStartDisabled
+            },
+        ));
         return;
     }
 
     let Some(app_id) = app_id else {
         log::warn!("autostart controller was not initialized before toggling");
-        NoticeCenter::global().notify_bad("设置开机自启失败：未初始化自启配置");
+        NoticeCenter::global().notify_bad(i18n::tr(locale, CopyKey::AutoStartUninitialized));
         return;
     };
 
-    let cfg = config_for(app_id, legacy_name);
+    let cfg = config_for(app_id, legacy_name, args);
     match cfg.set_enabled(enabled) {
         Ok(()) => {
             state.update(|s| s.enabled = enabled);
-            NoticeCenter::global().notify_ok(if enabled {
-                "已开启开机自启"
-            } else {
-                "已关闭开机自启"
-            });
+            NoticeCenter::global().notify_ok(i18n::tr(
+                locale,
+                if enabled {
+                    CopyKey::AutoStartEnabled
+                } else {
+                    CopyKey::AutoStartDisabled
+                },
+            ));
         }
         Err(err) => {
             log::warn!("failed to set autostart for {app_id} to {enabled}: {err}");
             let actual = cfg.is_enabled().unwrap_or(false);
             state.update(|s| s.enabled = actual);
-            NoticeCenter::global().notify_bad(format!("设置开机自启失败：{err}"));
+            NoticeCenter::global().notify_bad(i18n::autostart_error(locale, &err));
         }
     }
 }
@@ -653,7 +790,7 @@ mod win {
             .collect()
     }
 
-    pub(super) fn is_enabled_in(subkey: &str, value_name: &str) -> io::Result<bool> {
+    pub(super) fn read_value_in(subkey: &str, value_name: &str) -> io::Result<Option<String>> {
         let subkey_w = to_wide(subkey);
         let mut raw_key: Hkey = ptr::null_mut();
         // SAFETY: `subkey_w` is NUL-terminated UTF-16; `raw_key` receives the opened handle.
@@ -667,7 +804,7 @@ mod win {
             )
         };
         if status == ERROR_FILE_NOT_FOUND {
-            return Ok(false);
+            return Ok(None);
         }
         if status != ERROR_SUCCESS {
             return Err(io::Error::from_raw_os_error(status));
@@ -690,12 +827,61 @@ mod win {
             )
         };
         if q_status == ERROR_FILE_NOT_FOUND {
-            return Ok(false);
+            return Ok(None);
         }
         if q_status != ERROR_SUCCESS {
             return Err(io::Error::from_raw_os_error(q_status));
         }
-        Ok((data_type == REG_SZ || data_type == REG_EXPAND_SZ) && data_len > 2)
+        if (data_type != REG_SZ && data_type != REG_EXPAND_SZ) || data_len <= 2 {
+            return Ok(None);
+        }
+
+        let mut buf = vec![0u16; (data_len as usize).div_ceil(std::mem::size_of::<u16>())];
+        let mut actual_len = u32::try_from(buf.len() * std::mem::size_of::<u16>())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "registry value too large"))?;
+        // SAFETY: `key.0` is valid and `buf` holds at least `actual_len` bytes for UTF-16 data.
+        let r_status = unsafe {
+            RegQueryValueExW(
+                key.0,
+                name_w.as_ptr(),
+                ptr::null(),
+                &mut data_type,
+                buf.as_mut_ptr().cast::<u8>(),
+                &mut actual_len,
+            )
+        };
+        if r_status == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        if r_status != ERROR_SUCCESS {
+            return Err(io::Error::from_raw_os_error(r_status));
+        }
+        let u16_len = (actual_len as usize / std::mem::size_of::<u16>()).min(buf.len());
+        let slice = &buf[..u16_len];
+        let trimmed_end = slice
+            .iter()
+            .rposition(|&c| c != 0)
+            .map_or(0, |idx| idx + 1);
+        if trimmed_end == 0 {
+            return Ok(None);
+        }
+        String::from_utf16(&slice[..trimmed_end])
+            .map(Some)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    }
+
+    pub(super) fn is_enabled_in(subkey: &str, value_name: &str) -> io::Result<bool> {
+        Ok(read_value_in(subkey, value_name)?.is_some())
+    }
+
+    pub(super) fn matches_in(
+        subkey: &str,
+        value_name: &str,
+        exe: &Path,
+        args: &[String],
+    ) -> io::Result<bool> {
+        let expected = format_windows_run_command(exe, args);
+        Ok(read_value_in(subkey, value_name)?.is_some_and(|actual| actual == expected))
     }
 
     pub(super) fn enable_in(
@@ -796,6 +982,11 @@ fn platform_is_enabled(app_name: &str) -> io::Result<bool> {
 }
 
 #[cfg(target_os = "windows")]
+fn platform_matches(app_name: &str, exe: &Path, args: &[String]) -> io::Result<bool> {
+    win::matches_in(win::RUN_SUBKEY, app_name, exe, args)
+}
+
+#[cfg(target_os = "windows")]
 fn platform_enable(app_name: &str, exe: &Path, args: &[String]) -> io::Result<()> {
     win::enable_in(win::RUN_SUBKEY, app_name, exe, args)
 }
@@ -822,6 +1013,16 @@ fn macos_plist_path(app_name: &str) -> io::Result<(String, PathBuf)> {
 fn platform_is_enabled(app_name: &str) -> io::Result<bool> {
     let (_, path) = macos_plist_path(app_name)?;
     Ok(path.is_file())
+}
+
+#[cfg(target_os = "macos")]
+fn platform_matches(app_name: &str, exe: &Path, args: &[String]) -> io::Result<bool> {
+    let (label, path) = macos_plist_path(app_name)?;
+    match std::fs::read_to_string(path) {
+        Ok(actual) => Ok(actual == render_macos_plist(&label, exe, args)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err),
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -869,6 +1070,16 @@ fn platform_is_enabled(app_name: &str) -> io::Result<bool> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
+fn platform_matches(app_name: &str, exe: &Path, args: &[String]) -> io::Result<bool> {
+    let path = linux_desktop_entry_path(app_name)?;
+    match std::fs::read_to_string(path) {
+        Ok(actual) => Ok(actual == render_linux_desktop_entry(app_name, exe, args)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn platform_enable(app_name: &str, exe: &Path, args: &[String]) -> io::Result<()> {
     let path = linux_desktop_entry_path(app_name)?;
     if let Some(parent) = path.parent() {
@@ -890,6 +1101,11 @@ fn platform_disable(app_name: &str) -> io::Result<()> {
 
 #[cfg(not(any(target_os = "windows", unix)))]
 fn platform_is_enabled(_app_name: &str) -> io::Result<bool> {
+    Ok(false)
+}
+
+#[cfg(not(any(target_os = "windows", unix)))]
+fn platform_matches(_app_name: &str, _exe: &Path, _args: &[String]) -> io::Result<bool> {
     Ok(false)
 }
 
@@ -1098,6 +1314,42 @@ mod tests {
         .unwrap();
         assert!(win::is_enabled_in(&subkey, "com.xcmm.wonton.test").unwrap());
         assert!(!win::is_enabled_in(&subkey, "WontonLegacyTest").unwrap());
+        assert!(win::matches_in(
+            &subkey,
+            "com.xcmm.wonton.test",
+            Path::new(r"C:\Program Files\Wonton\Wonton.exe"),
+            &["--minimized".to_owned()],
+        )
+        .unwrap());
+
+        // `sync_if_enabled` upgrades a non-silent canonical entry to `--silent`.
+        let silent_cfg = AutoStartConfig::new("com.xcmm.wonton.test")
+            .with_legacy_name("WontonLegacyTest")
+            .with_exe_path(r"C:\Program Files\Wonton\Wonton.exe")
+            .with_silent_arg();
+        assert!(silent_cfg
+            .sync_if_enabled_with(
+                |n| win::is_enabled_in(&subkey, n),
+                |n, exe, args| win::matches_in(&subkey, n, exe, args),
+                |n, exe, args| win::enable_in(&subkey, n, exe, args),
+                |n| win::disable_in(&subkey, n),
+            )
+            .unwrap());
+        assert_eq!(
+            win::read_value_in(&subkey, "com.xcmm.wonton.test")
+                .unwrap()
+                .as_deref(),
+            Some(r#""C:\Program Files\Wonton\Wonton.exe" --silent"#)
+        );
+        // Calling sync a second time is a no-op.
+        assert!(!silent_cfg
+            .sync_if_enabled_with(
+                |n| win::is_enabled_in(&subkey, n),
+                |n, exe, args| win::matches_in(&subkey, n, exe, args),
+                |n, exe, args| win::enable_in(&subkey, n, exe, args),
+                |n| win::disable_in(&subkey, n),
+            )
+            .unwrap());
 
         // Re-add legacy value and verify `disable` removes both.
         win::enable_in(
@@ -1112,5 +1364,61 @@ mod tests {
         assert!(!win::is_enabled_in(&subkey, "WontonLegacyTest").unwrap());
         // Second disable is idempotent.
         cfg.disable_with(|n| win::disable_in(&subkey, n)).unwrap();
+        // Disabled entry is not re-enabled by `sync_if_enabled`.
+        assert!(!silent_cfg
+            .sync_if_enabled_with(
+                |n| win::is_enabled_in(&subkey, n),
+                |n, exe, args| win::matches_in(&subkey, n, exe, args),
+                |n, exe, args| win::enable_in(&subkey, n, exe, args),
+                |n| win::disable_in(&subkey, n),
+            )
+            .unwrap());
+    }
+
+    #[test]
+    fn silent_launch_args_and_sync_migration_behave_cleanly() {
+        assert!(!has_silent_launch_arg::<[&str; 0], &str>([]));
+        assert!(!has_silent_launch_arg(["--nocapture", "--verbose"]));
+        assert!(has_silent_launch_arg(["--silent"]));
+        assert!(has_silent_launch_arg([" --minimized "]));
+        assert!(has_silent_launch_arg(["--foo", "--tray"]));
+
+        let cfg = AutoStartConfig::new("com.xcmm.ramen")
+            .with_exe_path(r"C:\Program Files\Ramen\Ramen.exe")
+            .with_silent_arg()
+            .with_silent_arg();
+        assert_eq!(cfg.args, vec![AUTOSTART_SILENT_ARG]);
+
+        use std::cell::RefCell;
+        use std::collections::BTreeMap;
+
+        let reg = RefCell::new(BTreeMap::from([(
+            "com.xcmm.ramen".to_owned(),
+            r#""C:\Program Files\Ramen\Ramen.exe""#.to_owned(),
+        )]));
+
+        let migrated = cfg
+            .sync_if_enabled_with(
+                |name| Ok(reg.borrow().contains_key(name)),
+                |name, exe, args| {
+                    let expected = format_windows_run_command(exe, args);
+                    Ok(reg.borrow().get(name) == Some(&expected))
+                },
+                |name, exe, args| {
+                    reg.borrow_mut()
+                        .insert(name.to_owned(), format_windows_run_command(exe, args));
+                    Ok(())
+                },
+                |name| {
+                    reg.borrow_mut().remove(name);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert!(migrated);
+        assert_eq!(
+            reg.borrow().get("com.xcmm.ramen").map(String::as_str),
+            Some(r#""C:\Program Files\Ramen\Ramen.exe" --silent"#)
+        );
     }
 }

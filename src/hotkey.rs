@@ -11,6 +11,7 @@ use nsh_core::platform::Os;
 use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{self, bento_locale_untracked, BentoLocale, CopyKey};
 use crate::ui::ValueTone;
 
 /// Persistent configuration for an application-wide global hotkey.
@@ -69,14 +70,19 @@ pub enum HotkeyStatus {
 }
 
 impl HotkeyStatus {
-    /// Concise human-readable status label suitable for badges.
+    /// Concise human-readable status label suitable for badges (using the active locale).
     pub fn label(&self) -> String {
+        self.localized_label(bento_locale_untracked())
+    }
+
+    /// Concise human-readable status label in `locale`.
+    pub fn localized_label(&self, locale: BentoLocale) -> String {
         match self {
-            Self::Disabled => "未启用".to_owned(),
-            Self::Registering => "正在注册…".to_owned(),
-            Self::Registered(label) => format!("已启用 ({label})"),
-            Self::Conflict(label) => format!("热键冲突 ({label})"),
-            Self::Invalid(_) => "快捷键无效".to_owned(),
+            Self::Disabled => i18n::tr(locale, CopyKey::HotkeyDisabled).to_owned(),
+            Self::Registering => i18n::tr(locale, CopyKey::HotkeyRegistering).to_owned(),
+            Self::Registered(label) => i18n::hotkey_registered(locale, label),
+            Self::Conflict(label) => i18n::hotkey_conflict(locale, label),
+            Self::Invalid(_) => i18n::tr(locale, CopyKey::HotkeyInvalid).to_owned(),
         }
     }
 

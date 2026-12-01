@@ -350,6 +350,19 @@ pub fn segmented_icon(
     label: &'static str,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
+    segmented_icon_reactive(active, markup, label, on_press)
+}
+
+/// Reactive variant of [`segmented_icon`] whose tooltip and accessibility label update live
+/// when `label` changes (e.g. across locale switches).
+pub fn segmented_icon_reactive(
+    active: impl Fn() -> bool + Copy + 'static,
+    markup: &'static str,
+    label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let label = label.into_reactive();
+    let a11y_label = label.clone().map(Some);
     view()
         .flex_shrink_0()
         .tooltip(hint_tooltip(label))
@@ -357,7 +370,7 @@ pub fn segmented_icon(
             base_button()
                 .on_press(on_press)
                 .selected(active)
-                .accessibility_label(label)
+                .accessibility_label(a11y_label)
                 .w(px(26.0))
                 .h(px(24.0))
                 .items_center()

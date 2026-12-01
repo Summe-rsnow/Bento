@@ -6,6 +6,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 use serde_json::Value;
 
+use crate::i18n::{self, bento_locale, bento_locale_untracked, BentoLocale, CopyKey};
 use crate::ui::{
     action, action_busy, external_link, external_link_button, meta_row, modal_dialog, radius,
     ButtonKind, ValueTone,
@@ -208,14 +209,22 @@ pub fn parse_github_release(
     body: &str,
     fallback_releases_url: &str,
 ) -> Result<ReleaseInfo, String> {
+    parse_github_release_localized(body, fallback_releases_url, bento_locale_untracked())
+}
+
+fn parse_github_release_localized(
+    body: &str,
+    fallback_releases_url: &str,
+    locale: BentoLocale,
+) -> Result<ReleaseInfo, String> {
     let root: Value =
-        serde_json::from_str(body).map_err(|e| format!("解析发布信息失败：{e}"))?;
+        serde_json::from_str(body).map_err(|e| i18n::err_parse_release(locale, &e))?;
     let tag_name = root
         .get("tag_name")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "发布信息里缺少 tag_name".to_owned())?
+        .ok_or_else(|| i18n::tr(locale, CopyKey::ErrMissingTagName).to_owned())?
         .to_owned();
     let version = normalize_version(&tag_name);
     let html_url = root
@@ -272,13 +281,29 @@ pub fn evaluate_release_response(
     body: &str,
     fallback_releases_url: &str,
 ) -> Result<UpdateCheckResult, String> {
+    evaluate_release_response_localized(
+        current_version,
+        status,
+        body,
+        fallback_releases_url,
+        bento_locale_untracked(),
+    )
+}
+
+fn evaluate_release_response_localized(
+    current_version: &str,
+    status: u16,
+    body: &str,
+    fallback_releases_url: &str,
+    locale: BentoLocale,
+) -> Result<UpdateCheckResult, String> {
     if status == 404 {
         return Ok(UpdateCheckResult::NoRelease);
     }
     if !(200..300).contains(&status) {
-        return Err(format!("GitHub 返回 HTTP {status}"));
+        return Err(i18n::err_github_http(locale, status));
     }
-    let release = parse_github_release(body, fallback_releases_url)?;
+    let release = parse_github_release_localized(body, fallback_releases_url, locale)?;
     if is_newer_version(current_version, &release.version) {
         Ok(UpdateCheckResult::Available(release))
     } else {
@@ -297,16 +322,19 @@ pub async fn check_latest_release(
     let api_url = meta.github_latest_release_api();
     let releases_url = meta.github_releases_url();
     let user_agent = format!("{}/{}", meta.name, meta.version);
-    let (status, body) = blocking(move || fetch_release_blocking(&api_url, &user_agent, proxy_url))
-        .await
-        .map_err(|e| e.to_string())??;
-    evaluate_release_response(meta.version, status, &body, &releases_url)
+    let locale = bento_locale_untracked();
+    let (status, body) =
+        blocking(move || fetch_release_blocking(&api_url, &user_agent, proxy_url, locale))
+            .await
+            .map_err(|e| e.to_string())??;
+    evaluate_release_response_localized(meta.version, status, &body, &releases_url, locale)
 }
 
 fn fetch_release_blocking(
     url: &str,
     user_agent: &str,
     proxy_url: Option<String>,
+    locale: BentoLocale,
 ) -> Result<(u16, String), String> {
     let proxy = match proxy_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(raw) => {
@@ -315,7 +343,10 @@ fn fetch_release_blocking(
             } else {
                 format!("http://{raw}")
             };
-            Some(ureq::Proxy::new(&normalized).map_err(|e| format!("代理地址无效：{e}"))?)
+            Some(
+                ureq::Proxy::new(&normalized)
+                    .map_err(|e| i18n::err_invalid_proxy(locale, &e))?,
+            )
         }
         None => None,
     };
@@ -340,15 +371,30 @@ fn fetch_release_blocking(
             res.body_mut()
                 .read_to_string()
                 .map(|text| (status, text))
-                .map_err(|e| format!("读取响应失败：{e}"))
+                .map_err(|e| i18n::err_read_response(locale, &e))
         }
-        Err(error) => Err(format!("检查更新请求失败：{error}")),
+        Err(error) => Err(i18n::err_check_request(locale, &error)),
     }
 }
 
 /// Shared About & Update Check modal dialog driven by [`AppMeta`] and [`UpdateStatus`].
+///
+/// Reacts live to [`crate::bento_locale()`]; for a localized or reactive `tagline`, use
+/// [`about_dialog_with_tagline`].
 pub fn about_dialog(
     meta: AppMeta,
+    status: impl Fn() -> UpdateStatus + Copy + 'static,
+    on_check_updates: impl Fn() + 'static,
+    on_close: impl Fn() + 'static,
+) -> impl IntoElement {
+    about_dialog_with_tagline(meta, meta.tagline, status, on_check_updates, on_close)
+}
+
+/// Variant of [`about_dialog`] accepting a reactive `tagline` (e.g. bilingual copy
+/// switching live alongside [`crate::bento_locale()`]).
+pub fn about_dialog_with_tagline(
+    meta: AppMeta,
+    tagline: impl IntoReactive<SharedString>,
     status: impl Fn() -> UpdateStatus + Copy + 'static,
     on_check_updates: impl Fn() + 'static,
     on_close: impl Fn() + 'static,
@@ -360,18 +406,18 @@ pub fn about_dialog(
     let status_memo = computed(status);
     let checking = move || matches!(status_memo.get(), UpdateStatus::Checking);
 
-    let status_text = move || match status_memo.get() {
-        UpdateStatus::Idle => "点击“检测更新”，从 GitHub Releases 获取最新版本。".to_owned(),
-        UpdateStatus::Checking => "正在检查 GitHub Releases…".to_owned(),
-        UpdateStatus::UpToDate { latest } => format!("当前已是最新版本（v{latest}）"),
-        UpdateStatus::Available(info) => match info.published_date {
-            Some(date) => format!("发现新版本 v{}（发布于 {date}）", info.version),
-            None => format!("发现新版本 v{}", info.version),
-        },
-        UpdateStatus::NoRelease => {
-            "暂未检测到已发布的正式 Release，可前往 GitHub Releases 查看。".to_owned()
+    let status_text = move || {
+        let loc = bento_locale();
+        match status_memo.get() {
+            UpdateStatus::Idle => i18n::tr(loc, CopyKey::AboutIdle).to_owned(),
+            UpdateStatus::Checking => i18n::tr(loc, CopyKey::AboutChecking).to_owned(),
+            UpdateStatus::UpToDate { latest } => i18n::about_up_to_date(loc, &latest),
+            UpdateStatus::Available(info) => {
+                i18n::about_available(loc, &info.version, info.published_date.as_deref())
+            }
+            UpdateStatus::NoRelease => i18n::tr(loc, CopyKey::AboutNoRelease).to_owned(),
+            UpdateStatus::Error(err) => i18n::about_check_error(loc, &err),
         }
-        UpdateStatus::Error(err) => format!("检测失败：{err}"),
     };
 
     let status_color = move || match status_memo.get() {
@@ -441,7 +487,7 @@ pub fn about_dialog(
                                     ),
                             )
                             .child(
-                                text(meta.tagline)
+                                text(tagline)
                                     .text_xs()
                                     .text_color(move || theme().muted_foreground),
                             ),
@@ -456,7 +502,7 @@ pub fn about_dialog(
                     .border_color(move || theme().border)
                     .bg(move || theme().muted)
                     .child(meta_row(
-                        "当前版本",
+                        move || i18n::tr(bento_locale(), CopyKey::AboutCurrentVersion),
                         text(format!("v{}", meta.version))
                             .text_xs()
                             .tabular_nums()
@@ -464,13 +510,13 @@ pub fn about_dialog(
                             .text_color(move || theme().foreground),
                     ))
                     .child(meta_row(
-                        "开源协议",
+                        move || i18n::tr(bento_locale(), CopyKey::AboutLicense),
                         text(meta.license)
                             .text_xs()
                             .text_color(move || theme().foreground),
                     ))
                     .child(meta_row(
-                        "项目仓库",
+                        move || i18n::tr(bento_locale(), CopyKey::AboutRepo),
                         external_link(meta.github_repo, Some(repo_url)),
                     )),
             )
@@ -489,7 +535,7 @@ pub fn about_dialog(
                             .justify_between()
                             .gap_2()
                             .child(
-                                text("版本更新")
+                                text(move || i18n::tr(bento_locale(), CopyKey::AboutUpdates))
                                     .text_sm()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(move || theme().foreground),
@@ -497,10 +543,11 @@ pub fn about_dialog(
                             .child(action_busy(
                                 ButtonKind::Secondary,
                                 move || {
+                                    let loc = bento_locale();
                                     if checking() {
-                                        "正在检测…"
+                                        i18n::tr(loc, CopyKey::AboutCheckingBtn)
                                     } else {
-                                        "检测更新"
+                                        i18n::tr(loc, CopyKey::AboutCheckBtn)
                                     }
                                 },
                                 checking,
@@ -523,7 +570,7 @@ pub fn about_dialog(
                                 let fallback_url = releases_url_for_btn.clone();
                                 external_link_button(
                                     ButtonKind::Primary,
-                                    "前往 GitHub Release 下载",
+                                    move || i18n::tr(bento_locale(), CopyKey::AboutDownloadBtn),
                                     move || match status_memo.get() {
                                         UpdateStatus::Available(info) => {
                                             Some(SharedString::from(info.html_url))
@@ -534,7 +581,7 @@ pub fn about_dialog(
                             }))
                             .child(when(move || !has_update(), move || {
                                 external_link(
-                                    "打开发布页 (GitHub Releases)",
+                                    move || i18n::tr(bento_locale(), CopyKey::AboutReleasesLink),
                                     Some(releases_url.clone()),
                                 )
                             })),
@@ -544,7 +591,11 @@ pub fn about_dialog(
                 view()
                     .flex_row()
                     .justify_end()
-                    .child(action(ButtonKind::Ghost, "关闭", close_btn)),
+                    .child(action(
+                        ButtonKind::Ghost,
+                        move || i18n::tr(bento_locale(), CopyKey::AboutCloseBtn),
+                        close_btn,
+                    )),
             ),
     )
 }

@@ -6,9 +6,10 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::hotkey::{HotkeyBinding, HotkeyStatus};
+use crate::i18n::{self, bento_locale, CopyKey};
 
 use super::button::{action_busy, ButtonKind};
-use super::input::{text_field, toggle_switch};
+use super::input::{text_field, toggle_switch_labeled};
 use super::nav::filter_chip;
 use super::surface::status_badge;
 use super::{mono_font, ValueTone};
@@ -90,19 +91,20 @@ pub fn hotkey_editor_with_presets(
     };
     let apply_submit = apply_custom.clone();
 
+    let enable_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::HotkeyEnableLabel));
     let header_row = view()
         .flex_row()
         .items_center()
         .justify_between()
         .gap_3()
-        .child(toggle_switch(
+        .child(toggle_switch_labeled(
             move || binding_memo.get().enabled,
-            "启用全局快捷键",
-            Some("启用全局快捷键"),
+            enable_label,
+            Some(enable_label.into_reactive()),
             on_toggle,
         ))
         .child(status_badge(
-            move || status_memo.get().label(),
+            move || status_memo.get().localized_label(bento_locale()),
             move || status_memo.get().tone(),
         ));
 
@@ -113,7 +115,7 @@ pub fn hotkey_editor_with_presets(
             .items_center()
             .gap_1p5()
             .child(
-                text("预设")
+                text(move || i18n::tr(bento_locale(), CopyKey::HotkeyPresetsLabel))
                     .text_xs()
                     .text_color(move || theme().muted_foreground),
             )
@@ -145,18 +147,18 @@ pub fn hotkey_editor_with_presets(
         .child(
             text_field(
                 move || draft.get(),
-                "例如 alt+space 或 ctrl+shift+space",
+                move || i18n::tr(bento_locale(), CopyKey::HotkeyPlaceholder),
                 move |t| draft.set(t.to_owned()),
             )
             .flex_1()
             .min_w(px(0.0))
             .font_family(mono_font)
-            .label("自定义快捷键")
+            .label(move || i18n::tr(bento_locale(), CopyKey::HotkeyInputA11y))
             .on_submit(move |_: &str| apply_submit()),
         )
         .child(action_busy(
             ButtonKind::Secondary,
-            "应用",
+            move || i18n::tr(bento_locale(), CopyKey::HotkeyApplyBtn),
             move || matches!(status_memo.get(), HotkeyStatus::Registering),
             apply_custom,
         ));
@@ -166,15 +168,14 @@ pub fn hotkey_editor_with_presets(
         .items_center()
         .gap_2()
         .child(
-            text(move || match status_memo.get() {
-                HotkeyStatus::Invalid(err) => err,
-                HotkeyStatus::Conflict(label) => {
-                    format!("{label} 已被其他程序占用，请更换快捷键")
-                }
-                HotkeyStatus::Registered(_) => "当前生效：".to_owned(),
-                HotkeyStatus::Registering => "正在向系统注册全局快捷键…".to_owned(),
-                HotkeyStatus::Disabled => {
-                    "支持 alt / ctrl / shift / mod / win + 按键（如 alt+space）".to_owned()
+            text(move || {
+                let loc = bento_locale();
+                match status_memo.get() {
+                    HotkeyStatus::Invalid(err) => err,
+                    HotkeyStatus::Conflict(label) => i18n::hotkey_conflict_hint(loc, &label),
+                    HotkeyStatus::Registered(_) => i18n::tr(loc, CopyKey::HotkeyActivePrefix).to_owned(),
+                    HotkeyStatus::Registering => i18n::tr(loc, CopyKey::HotkeyRegisteringHint).to_owned(),
+                    HotkeyStatus::Disabled => i18n::tr(loc, CopyKey::HotkeyHelpHint).to_owned(),
                 }
             })
             .min_w(px(0.0))

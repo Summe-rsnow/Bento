@@ -3,7 +3,9 @@
 use nsh_base::{dialog, theme};
 use nsh_core::prelude::*;
 
-use super::button::{action, icon_action, ButtonKind, IconKind};
+use crate::i18n::{self, bento_locale, CopyKey};
+
+use super::button::{action, icon_action_with_tip, ButtonKind, IconKind};
 use super::{color, icons, radius, ValueTone};
 
 /// A grouped flat card surface with a hairline border and zero base shadow.
@@ -115,7 +117,18 @@ pub fn notice_toast(
                 .text_xs()
                 .text_color(move || theme().foreground),
         )
-        .child(icon_action(IconKind::Subtle, icons::CLOSE, "关闭提示", on_close))
+        .child({
+            let dismiss_label =
+                move || SharedString::from(i18n::tr(bento_locale(), CopyKey::DismissNotice));
+            icon_action_with_tip(
+                IconKind::Subtle,
+                icons::CLOSE,
+                dismiss_label,
+                dismiss_label,
+                || false,
+                on_close,
+            )
+        })
 }
 
 /// Shared modal dialog frame: theme scrim backdrop + centered card with
@@ -175,7 +188,7 @@ pub fn progress_modal_dialog(max_width: f32, content: impl IntoElement) -> impl 
 }
 
 /// A two-column metadata row with a fixed muted label on the left and a value element on the right.
-pub fn meta_row(label: &'static str, value: impl IntoElement) -> impl IntoElement {
+pub fn meta_row(label: impl IntoReactive<SharedString>, value: impl IntoElement) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()
@@ -199,8 +212,8 @@ pub fn confirm_dialog(
     title: impl IntoReactive<SharedString>,
     description: impl IntoReactive<SharedString>,
     extra: Option<AnyElement>,
-    cancel_label: &'static str,
-    confirm_label: &'static str,
+    cancel_label: impl IntoReactive<SharedString>,
+    confirm_label: impl IntoReactive<SharedString>,
     confirm_kind: ButtonKind,
     on_cancel: impl Fn() + Clone + 'static,
     on_confirm: impl Fn() + 'static,

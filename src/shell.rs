@@ -13,24 +13,37 @@ use nsh_core::desktop::{
     WindowPlacement, WindowProgress,
 };
 use nsh_core::element::desktop::{
-    current_window, on_app_quit, on_reopen, quit, title_bar, window, MenuItem, Window, WindowRef,
+    current_window, on_reopen, quit, title_bar, window, MenuItem, Window, WindowRef,
 };
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 use serde::{Deserialize, Serialize};
 
 pub use nsh_core::desktop::{ProgressState as WindowProgressState, QuitMode, WindowProgress as DesktopWindowProgress};
-pub use nsh_core::element::desktop::set_quit_mode;
+pub use nsh_core::element::desktop::{on_app_quit, set_quit_mode};
+
+/// Registers a synchronous cleanup callback that runs when the application begins quitting
+/// (backed by [`on_app_quit`]). Ideal for deterministically restoring system state (such as
+/// `hosts`) or shutting down background services and worker processes before exit.
+pub fn register_quit_cleanup(cleanup: impl Fn() + 'static) {
+    on_app_quit(move || {
+        cleanup();
+        std::future::ready(())
+    });
+}
 
 pub use crate::autostart::{
-    autostart_enabled, init_autostart, init_autostart_for_test, refresh_autostart,
-    set_global_autostart_enabled as set_autostart_enabled,
+    autostart_enabled, has_silent_launch_arg, init_autostart, init_autostart_for_test,
+    init_autostart_with_args, is_silent_launch, refresh_autostart,
+    set_global_autostart_enabled as set_autostart_enabled, AUTOSTART_SILENT_ARG,
 };
+pub use crate::i18n::{bento_locale, set_bento_locale, BentoLocale};
 
+use crate::i18n::{self, CopyKey};
 use crate::ui::{
-    action, checkbox, focus_ring, icon_action_with_tip, icons, modal_dialog, notice_toast,
-    radio_option, radius, segmented_icon, toggle_switch, toolbar_separator, ButtonKind, IconKind,
-    ValueTone, MOTION_FAST_MS,
+    action, checkbox_labeled, focus_ring, icon_action_with_tip, icons, modal_dialog,
+    notice_toast, radio_option_labeled, radius, segmented_icon_reactive, toggle_switch_labeled,
+    toolbar_separator, ButtonKind, IconKind, ValueTone, MOTION_FAST_MS,
 };
 
 /// Default `Storage` key used by [`remember_window_placement`].
@@ -209,6 +222,74 @@ pub(crate) fn flush_registered_window_placement(window: &WindowRef) {
     }
 }
 
+/// Configuration for [`desktop_window_with_options`] and [`init_desktop_window_with_options`].
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DesktopWindowOptions {
+    pub min_width: f32,
+    pub min_height: f32,
+    pub title_bar_height: f32,
+    /// Whether the window starts hidden in the system tray (no initial show / flash):
+    /// - `None` (default): follows [`is_silent_launch()`] (or [`set_silent_launch_for_test`]).
+    /// - `Some(true)`: always starts hidden (`WindowRequest::Hide` emitted on mount).
+    /// - `Some(false)`: always starts visible even if silent CLI args are present.
+    pub start_hidden: Option<bool>,
+}
+
+impl DesktopWindowOptions {
+    /// Creates standard desktop window options with `start_hidden: None` (auto-detect via [`is_silent_launch`]).
+    pub const fn new(min_width: f32, min_height: f32, title_bar_height: f32) -> Self {
+        Self {
+            min_width,
+            min_height,
+            title_bar_height,
+            start_hidden: None,
+        }
+    }
+
+    /// Overrides whether the window starts hidden in the system tray.
+    pub const fn start_hidden(mut self, hidden: bool) -> Self {
+        self.start_hidden = Some(hidden);
+        self
+    }
+}
+
+impl Default for DesktopWindowOptions {
+    fn default() -> Self {
+        Self::new(820.0, 540.0, 48.0)
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct SilentLaunchTestOverride(Option<bool>);
+
+/// Forces [`desktop_window`] / [`init_desktop_window`] silent-startup behavior inside the active
+/// test `Core` surface without mutating process command-line arguments.
+pub fn set_silent_launch_for_test(silent: bool) {
+    if let Some(sig) = try_global::<SilentLaunchTestOverride>() {
+        sig.set(SilentLaunchTestOverride(Some(silent)));
+    }
+}
+
+/// Clears any per-surface test override set by [`set_silent_launch_for_test`].
+pub fn clear_silent_launch_for_test() {
+    if let Some(sig) = try_global::<SilentLaunchTestOverride>() {
+        sig.set(SilentLaunchTestOverride(None));
+    }
+}
+
+fn resolve_start_hidden(explicit: Option<bool>) -> bool {
+    if let Some(v) = explicit {
+        return v;
+    }
+    if let Some(sig) = try_global::<SilentLaunchTestOverride>()
+        && let Some(forced) = sig.with_untracked(|s| s.0)
+    {
+        return forced;
+    }
+    is_silent_launch()
+}
+
 fn desktop_window_attributes(
     min_width: f32,
     min_height: f32,
@@ -225,17 +306,31 @@ fn desktop_window_attributes(
 }
 
 /// Configures `current_window()` with a hidden native title bar, minimum size bounds,
-/// and intercepted close button (`close_on_press = false`).
+/// and intercepted close button (`close_on_press = false`), hiding immediately when
+/// launched with [`is_silent_launch()`].
 ///
 /// Under NSH 0.7+ Window Model v2, call this inside a [`window()`] / [`desktop_window()`]
 /// content builder so [`current_window()`] targets the visible window rather than the
 /// invisible app host.
 pub fn init_desktop_window(min_width: f32, min_height: f32, title_bar_height: f32) {
-    current_window().set(desktop_window_attributes(
+    init_desktop_window_with_options(DesktopWindowOptions::new(
         min_width,
         min_height,
         title_bar_height,
     ));
+}
+
+/// Variant of [`init_desktop_window`] accepting [`DesktopWindowOptions`].
+pub fn init_desktop_window_with_options(options: DesktopWindowOptions) {
+    let win = current_window();
+    win.set(desktop_window_attributes(
+        options.min_width,
+        options.min_height,
+        options.title_bar_height,
+    ));
+    if resolve_start_hidden(options.start_hidden) {
+        win.hide();
+    }
 }
 
 /// Restores, shows, and focuses `window` (used when restoring from tray, global hotkeys,
@@ -307,8 +402,9 @@ pub fn bind_reopen_handler(window: WindowRef) {
 
 /// Builds the primary desktop window (`id = "main"`, `WindowKind::Normal`) configured for
 /// NSH 0.7+ Window Model v2 with a hidden native title bar, minimum size bounds,
-/// intercepted close presses (`close_on_press = false`), and automatic `on_reopen`
-/// restore/focus handling.
+/// intercepted close presses (`close_on_press = false`), automatic `on_reopen`
+/// restore/focus handling, and automatic silent startup in tray when [`is_silent_launch()`]
+/// is true.
 ///
 /// Inside `content()`, [`current_window()`] resolves to this window's [`WindowRef`] (so
 /// [`remember_window_placement`], [`bind_close_handler`], and [`set_window_progress`]
@@ -320,14 +416,36 @@ pub fn desktop_window<E: IntoElements>(
     title_bar_height: f32,
     content: impl Fn() -> E + 'static,
 ) -> Window {
-    let attrs = desktop_window_attributes(min_width, min_height, title_bar_height);
+    desktop_window_with_options(
+        title,
+        DesktopWindowOptions::new(min_width, min_height, title_bar_height),
+        content,
+    )
+}
+
+/// Variant of [`desktop_window`] accepting [`DesktopWindowOptions`] (for explicit
+/// `start_hidden` control in apps or headless tests).
+pub fn desktop_window_with_options<E: IntoElements>(
+    title: impl IntoReactive<String>,
+    options: DesktopWindowOptions,
+    content: impl Fn() -> E + 'static,
+) -> Window {
+    let attrs = desktop_window_attributes(
+        options.min_width,
+        options.min_height,
+        options.title_bar_height,
+    );
     window()
         .id("main")
         .kind(WindowKind::Normal)
         .title(title)
         .attributes(attrs)
         .content(move || {
-            bind_reopen_handler(current_window());
+            let win = current_window();
+            if resolve_start_hidden(options.start_hidden) {
+                win.hide();
+            }
+            bind_reopen_handler(win);
             content()
         })
 }
@@ -433,7 +551,9 @@ pub fn title_bar_brand_clickable(
             view().window_drag(false).child(
                 base_button()
                     .on_press(on_about)
-                    .accessibility_label(format!("关于 {}", meta.name))
+                    .accessibility_label(move || {
+                        SharedString::from(i18n::about_app(bento_locale(), meta.name))
+                    })
                     .px_2()
                     .h(px(22.0))
                     .items_center()
@@ -467,10 +587,13 @@ pub fn about_icon_button(
         .child(icon_action_with_tip(
             IconKind::Secondary,
             icons::INFO,
-            "关于",
-            move || match available_version() {
-                Some(version) => format!("关于与更新（发现新版本 v{version}）"),
-                None => format!("关于 {} v{}", meta.name, meta.version),
+            move || SharedString::from(i18n::tr(bento_locale(), CopyKey::About)),
+            move || {
+                let loc = bento_locale();
+                SharedString::from(match available_version() {
+                    Some(version) => i18n::about_update_available(loc, &version),
+                    None => i18n::about_app_version(loc, meta.name, meta.version),
+                })
             },
             || false,
             on_press,
@@ -530,13 +653,14 @@ impl ThemeMode {
         set_color_scheme(self.to_appearance());
     }
 
-    /// Human-readable Chinese label used for tooltips and accessibility.
+    /// Human-readable label in the active [`BentoLocale`] used for tooltips and accessibility.
     pub fn label(self) -> &'static str {
-        match self {
-            Self::System => "跟随系统",
-            Self::Light => "浅色模式",
-            Self::Dark => "深色模式",
-        }
+        self.localized_label(crate::i18n::bento_locale_untracked())
+    }
+
+    /// Human-readable label in `locale`.
+    pub fn localized_label(self, locale: BentoLocale) -> &'static str {
+        i18n::theme_mode_label(locale, self)
     }
 }
 
@@ -554,22 +678,22 @@ pub fn theme_mode_segmented(
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().muted)
-        .child(segmented_icon(
+        .child(segmented_icon_reactive(
             move || current() == ThemeMode::System,
             icons::MONITOR,
-            ThemeMode::System.label(),
+            move || ThemeMode::System.localized_label(bento_locale()),
             move || on_change(ThemeMode::System),
         ))
-        .child(segmented_icon(
+        .child(segmented_icon_reactive(
             move || current() == ThemeMode::Light,
             icons::SUN,
-            ThemeMode::Light.label(),
+            move || ThemeMode::Light.localized_label(bento_locale()),
             move || on_change(ThemeMode::Light),
         ))
-        .child(segmented_icon(
+        .child(segmented_icon_reactive(
             move || current() == ThemeMode::Dark,
             icons::MOON,
-            ThemeMode::Dark.label(),
+            move || ThemeMode::Dark.localized_label(bento_locale()),
             move || on_change(ThemeMode::Dark),
         ))
 }
@@ -624,13 +748,14 @@ impl CloseBehavior {
         }
     }
 
-    /// Human-readable label for tray menus and settings.
+    /// Human-readable label in the active [`BentoLocale`] for tray menus and settings.
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Ask => "每次询问",
-            Self::Tray => "最小化到托盘",
-            Self::Exit => "直接退出应用",
-        }
+        self.localized_label(crate::i18n::bento_locale_untracked())
+    }
+
+    /// Human-readable label in `locale`.
+    pub fn localized_label(self, locale: BentoLocale) -> &'static str {
+        i18n::close_behavior_label(locale, self)
     }
 }
 
@@ -664,16 +789,17 @@ pub fn close_behavior_submenu(
     current: CloseBehavior,
     on_change: impl Fn(CloseBehavior) + Copy + 'static,
 ) -> MenuItem {
+    let locale = bento_locale();
     MenuItem::submenu(
-        "点击关闭按钮时",
+        i18n::tr(locale, CopyKey::CloseBehaviorSubmenu),
         [
-            MenuItem::new(CloseBehavior::Ask.label())
+            MenuItem::new(CloseBehavior::Ask.localized_label(locale))
                 .checked(current == CloseBehavior::Ask)
                 .on_select(move || on_change(CloseBehavior::Ask)),
-            MenuItem::new(CloseBehavior::Tray.label())
+            MenuItem::new(CloseBehavior::Tray.localized_label(locale))
                 .checked(current == CloseBehavior::Tray)
                 .on_select(move || on_change(CloseBehavior::Tray)),
-            MenuItem::new(CloseBehavior::Exit.label())
+            MenuItem::new(CloseBehavior::Exit.localized_label(locale))
                 .checked(current == CloseBehavior::Exit)
                 .on_select(move || on_change(CloseBehavior::Exit)),
         ],
@@ -682,7 +808,7 @@ pub fn close_behavior_submenu(
 
 /// Builds a checkable system tray menu item for toggling launch-at-login (`开机自启`).
 pub fn autostart_menu_item(enabled: bool, on_toggle: impl Fn(bool) + 'static) -> MenuItem {
-    MenuItem::new("开机自启")
+    MenuItem::new(i18n::tr(bento_locale(), CopyKey::AutostartLabel))
         .checked(enabled)
         .on_select(move || on_toggle(!enabled))
 }
@@ -695,15 +821,16 @@ pub fn autostart_tray_item() -> MenuItem {
 /// Renders the standard non-draggable title-bar `开机自启` toggle switch wired to the global
 /// [`init_autostart`] controller.
 pub fn title_bar_autostart_toggle() -> impl IntoElement {
+    let autostart_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::AutostartLabel));
     view()
         .window_drag(false)
         .flex_shrink_0()
         .flex_row()
         .items_center()
-        .child(toggle_switch(
+        .child(toggle_switch_labeled(
             autostart_enabled,
-            "开机自启",
-            Some("开机自启"),
+            autostart_label,
+            Some(autostart_label.into_reactive()),
             set_autostart_enabled,
         ))
 }
@@ -747,13 +874,13 @@ pub fn confirm_close_dialog(
                 view()
                     .gap_1()
                     .child(
-                        text(format!("关闭 {app_name}"))
+                        text(move || i18n::close_dialog_title(bento_locale(), app_name))
                             .text_base()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(move || theme().foreground),
                     )
                     .child(
-                        text("点击关闭按钮时希望如何处理？")
+                        text(move || i18n::tr(bento_locale(), CopyKey::CloseDialogPrompt))
                             .text_xs()
                             .text_color(move || theme().muted_foreground),
                     ),
@@ -761,26 +888,26 @@ pub fn confirm_close_dialog(
             .child(
                 view()
                     .gap_2()
-                    .child(radio_option(
+                    .child(radio_option_labeled(
                         move || chosen_tray.get(),
-                        "最小化到系统托盘",
-                        "隐藏主窗口，可从右下角托盘图标随时恢复",
-                        "最小化到系统托盘",
+                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogTrayTitle),
+                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogTrayDesc),
+                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogTrayTitle),
                         move || chosen_tray.set(true),
                     ))
-                    .child(radio_option(
+                    .child(radio_option_labeled(
                         move || !chosen_tray.get(),
-                        "退出应用",
-                        format!("完全关闭 {app_name} 主窗口及系统托盘"),
-                        "退出应用",
+                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogExitTitle),
+                        move || i18n::close_dialog_exit_desc(bento_locale(), app_name),
+                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogExitTitle),
                         move || chosen_tray.set(false),
                     )),
             )
-            .child(checkbox(
+            .child(checkbox_labeled(
                 move || remember.get(),
                 || false,
-                "不再提示",
-                Some("不再提示（可在托盘右键菜单随时修改）"),
+                move || i18n::tr(bento_locale(), CopyKey::CloseDialogRememberShort),
+                move || i18n::tr(bento_locale(), CopyKey::CloseDialogRememberFull),
                 move |next| remember.set(next),
             ))
             .child(
@@ -788,8 +915,16 @@ pub fn confirm_close_dialog(
                     .flex_row()
                     .justify_end()
                     .gap_2()
-                    .child(action(ButtonKind::Secondary, "取消", cancel))
-                    .child(action(ButtonKind::Primary, "确定", confirm)),
+                    .child(action(
+                        ButtonKind::Secondary,
+                        move || i18n::tr(bento_locale(), CopyKey::Cancel),
+                        cancel,
+                    ))
+                    .child(action(
+                        ButtonKind::Primary,
+                        move || i18n::tr(bento_locale(), CopyKey::Confirm),
+                        confirm,
+                    )),
             ),
     )
 }

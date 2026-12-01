@@ -6,14 +6,16 @@ use nsh_base::{button, input, switch, theme, Input};
 use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
-use super::button::{icon_action, IconKind};
+use crate::i18n::{self, bento_locale, CopyKey};
+
+use super::button::{icon_action_with_tip, IconKind};
 use super::icons::{self, svg_icon};
 use super::{focus_ring, radius, MOTION_FAST_MS};
 
 /// A one-line text field with the standard Bento frame.
 pub fn text_field(
     value: impl IntoReactive<String>,
-    placeholder: &'static str,
+    placeholder: impl IntoReactive<String>,
     on_change: impl Fn(&str) + 'static,
 ) -> Input {
     input()
@@ -34,7 +36,7 @@ pub fn text_field(
 /// A multiline text area with the standard Bento frame.
 pub fn textarea(
     value: impl IntoReactive<String>,
-    placeholder: &'static str,
+    placeholder: impl IntoReactive<String>,
     on_change: impl Fn(&str) + 'static,
 ) -> Input {
     input()
@@ -103,7 +105,15 @@ pub fn search_input_reactive(
         )
         .child(when(move || !value().is_empty(), move || {
             let on_clear = Rc::clone(&on_clear);
-            icon_action(IconKind::Subtle, icons::CLOSE, "清空搜索", move || on_clear())
+            let clear_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::ClearSearch));
+            icon_action_with_tip(
+                IconKind::Subtle,
+                icons::CLOSE,
+                clear_label,
+                clear_label,
+                || false,
+                move || on_clear(),
+            )
         }))
 }
 
@@ -180,7 +190,7 @@ pub fn tag_input(
                                 on_change_remove(next);
                             })
                             .accessibility_label(move || {
-                                SharedString::from(format!("移除标签 {}", tag.get()))
+                                SharedString::from(i18n::remove_tag(bento_locale(), &tag.get()))
                             })
                             .w(px(16.0))
                             .h(px(16.0))
@@ -233,6 +243,39 @@ pub fn checkbox<M>(
     label: Option<&'static str>,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
+    build_checkbox(
+        checked,
+        indeterminate,
+        accessibility_label,
+        label.map(|l| Reactive::Static(SharedString::from(l))),
+        on_change,
+    )
+}
+
+/// A selection checkbox with reactive accessibility and adjacent label (e.g. for live locale changes).
+pub fn checkbox_labeled(
+    checked: impl Fn() -> bool + Copy + 'static,
+    indeterminate: impl Fn() -> bool + Copy + 'static,
+    accessibility_label: impl IntoReactive<SharedString>,
+    label: impl IntoReactive<SharedString>,
+    on_change: impl Fn(bool) + 'static,
+) -> impl IntoElement {
+    build_checkbox(
+        checked,
+        indeterminate,
+        accessibility_label.into_reactive().map(Some),
+        Some(label.into_reactive()),
+        on_change,
+    )
+}
+
+fn build_checkbox<M>(
+    checked: impl Fn() -> bool + Copy + 'static,
+    indeterminate: impl Fn() -> bool + Copy + 'static,
+    accessibility_label: impl nsh_core::element::IntoProp<Option<SharedString>, M>,
+    label: Option<Reactive<SharedString>>,
+    on_change: impl Fn(bool) + 'static,
+) -> AnyElement {
     let base = nsh_base::checkbox()
         .checked(checked)
         .indeterminate(indeterminate)
@@ -284,6 +327,35 @@ pub fn toggle_switch(
     label: Option<&'static str>,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
+    build_toggle_switch(
+        checked,
+        accessibility_label,
+        label.map(|l| Reactive::Static(SharedString::from(l))),
+        on_change,
+    )
+}
+
+/// A themed toggle switch with reactive accessibility and adjacent label (e.g. for live locale changes).
+pub fn toggle_switch_labeled(
+    checked: impl Fn() -> bool + Copy + 'static,
+    accessibility_label: impl IntoReactive<SharedString>,
+    label: Option<Reactive<SharedString>>,
+    on_change: impl Fn(bool) + 'static,
+) -> impl IntoElement {
+    build_toggle_switch(
+        checked,
+        accessibility_label.into_reactive().map(Some),
+        label,
+        on_change,
+    )
+}
+
+fn build_toggle_switch<M>(
+    checked: impl Fn() -> bool + Copy + 'static,
+    accessibility_label: impl nsh_core::element::IntoProp<Option<SharedString>, M>,
+    label: Option<Reactive<SharedString>>,
+    on_change: impl Fn(bool) + 'static,
+) -> AnyElement {
     let base = switch()
         .checked(checked)
         .accessibility_label(accessibility_label)
@@ -313,6 +385,33 @@ pub fn radio_option(
     title: impl IntoReactive<SharedString>,
     subtitle: impl IntoReactive<SharedString>,
     accessibility_label: &'static str,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    build_radio_option(selected, title, subtitle, accessibility_label, on_press)
+}
+
+/// Reactive variant of [`radio_option`] accepting a reactive `accessibility_label`.
+pub fn radio_option_labeled(
+    selected: impl Fn() -> bool + Copy + 'static,
+    title: impl IntoReactive<SharedString>,
+    subtitle: impl IntoReactive<SharedString>,
+    accessibility_label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    build_radio_option(
+        selected,
+        title,
+        subtitle,
+        accessibility_label.into_reactive().map(Some),
+        on_press,
+    )
+}
+
+fn build_radio_option<M>(
+    selected: impl Fn() -> bool + Copy + 'static,
+    title: impl IntoReactive<SharedString>,
+    subtitle: impl IntoReactive<SharedString>,
+    accessibility_label: impl nsh_core::element::IntoProp<Option<SharedString>, M>,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()

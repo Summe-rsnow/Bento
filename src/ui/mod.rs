@@ -14,14 +14,14 @@ pub mod surface;
 pub use button::{
     action, action_busy, action_disabled, action_sm, action_sm_disabled, action_with_icon, button,
     external_link, external_link_button, hint_tooltip, icon_action, icon_action_disabled,
-    icon_action_spinning_with_tip, icon_action_with_tip, segmented_icon, segmented_text_group,
-    segmented_text_item, ButtonKind, IconKind,
+    icon_action_spinning_with_tip, icon_action_with_tip, segmented_icon, segmented_icon_reactive,
+    segmented_text_group, segmented_text_item, ButtonKind, IconKind,
 };
 pub use hotkey::{hotkey_badge, hotkey_editor, hotkey_editor_with_presets, DEFAULT_HOTKEY_PRESETS};
 pub use icons::{bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon};
 pub use input::{
-    checkbox, radio_option, search_input, search_input_reactive, tag_input, text_field, textarea,
-    toggle_switch,
+    checkbox, checkbox_labeled, radio_option, radio_option_labeled, search_input,
+    search_input_reactive, tag_input, text_field, textarea, toggle_switch, toggle_switch_labeled,
 };
 pub use menu::{
     styled_context_menu, styled_menu, styled_menu_item, styled_menu_item_checked,
