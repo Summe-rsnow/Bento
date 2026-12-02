@@ -161,7 +161,7 @@ pub fn bind_global_hotkey(
         }
 
         let trigger = on_trigger.clone();
-        let answer = register_global_shortcut(&keystroke, move || trigger());
+        let answer = register_global_shortcut(&keystroke, trigger);
 
         let generation_task = Rc::clone(&generation);
         let on_status_task = on_status.clone();

@@ -182,6 +182,8 @@ pub const CPU: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 
 pub const ROTATE_CW: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>"##;
 
+pub const MORE_HORIZONTAL: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>"##;
+
 /// Embedded Bento family brand mark SVG (`assets/logo-mark.svg`).
 pub const BENTO_BRAND_MARK: &str = include_str!("../../assets/logo-mark.svg");
 
@@ -233,6 +235,7 @@ mod tests {
             ("LOG_OUT", LOG_OUT),
             ("CPU", CPU),
             ("ROTATE_CW", ROTATE_CW),
+            ("MORE_HORIZONTAL", MORE_HORIZONTAL),
         ];
 
         for (name, markup) in icons {

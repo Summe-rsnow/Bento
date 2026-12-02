@@ -49,10 +49,12 @@ use crate::ui::{
 /// Default `Storage` key used by [`remember_window_placement`].
 pub const DEFAULT_WINDOW_PLACEMENT_KEY: &str = "bento.window.placement.v1";
 
+type PlacementSaverEntry = (String, u64, Rc<dyn Fn()>);
+
 #[derive(Clone, Default)]
 struct WindowPlacementRegistry {
     next_id: u64,
-    entries: Vec<(String, u64, Rc<dyn Fn()>)>,
+    entries: Vec<PlacementSaverEntry>,
 }
 
 /// Checks whether `placement` has finite coordinates, positive size, and meets `min_width`/`min_height`.

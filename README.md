@@ -6,11 +6,11 @@
 
 **专为 NSH 桌面工具家族打造的原生 UI 组件库、统一图标与桌面壳基础设施**
 
-为 **Wonton**、**Sundae**、**Ramen**、**Mango** 等原生桌面工具提供 100% 语义化的主题组件层、统一 24×24 矢量图标库、隐藏标题栏与系统托盘桌面壳、窗口尺寸与位置记忆、全局快捷键控制器、格式化工具、合成器驱动的拖拽排序控制器以及 GitHub Releases 更新检测能力。  
-基于 **Rust + [NSH](https://github.com/longbridge/nsh)** 构建，纯原生渲染，无 JavaScript 运行时开销。
+为 **Wonton**、**Sundae**、**Ramen**、**Mango**、**Baozi** 等原生桌面工具提供 100% 语义化的主题组件层、统一 24×24 矢量图标库、隐藏标题栏与系统托盘桌面壳、窗口尺寸与位置记忆、全局快捷键控制器、格式化工具、合成器驱动的拖拽排序控制器以及 GitHub Releases 更新检测能力。  
+基于 **Rust + [NSH](https://github.com/longbridge/nsh) `0.8.0`** 构建，纯原生渲染，无 JavaScript 运行时开销。
 
 <p>
-  <a href="https://github.com/Summe-rsnow/Bento/releases"><img src="https://img.shields.io/badge/Version-v1.4.0-10b981?style=flat-square" alt="Version v1.4.0" /></a>
+  <a href="https://github.com/Summe-rsnow/Bento/releases"><img src="https://img.shields.io/badge/Version-v1.5.0-10b981?style=flat-square" alt="Version v1.5.0" /></a>
   <img src="https://img.shields.io/badge/Rust-2024-orange?style=flat-square&logo=rust" alt="Rust 2024" />
   <img src="https://img.shields.io/badge/Platform-Windows-0ea5e9?style=flat-square" alt="Platform Windows" />
   <img src="https://img.shields.io/badge/UI-NSH%20Native-6366f1?style=flat-square" alt="UI NSH Native" />
@@ -34,11 +34,12 @@
 
 | 工具 | 当前版本 | 仓库地址 | 定位与职责 |
 |---|---|---|---|
-| **Bento** | `v1.4.0` | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面壳基础设施 |
+| **Bento** | `v1.5.0` | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面壳基础设施 |
 | **Wonton** | `v1.5.0` | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | 专为 Antigravity 打造的进程级独立代理与多账号额度管理工具 |
 | **Sundae** | `v1.3.0` | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | 专为 Windows Scoop 打造的轻快原生桌面软件包管理器 |
-| **Ramen** | `v1.3.0` | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | 专为 Windows 打造的极速桌面文件搜索与即时索引检索工具 |
+| **Ramen** | `v1.3.1` | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | 专为 Windows 打造的极速桌面文件搜索与即时索引检索工具 |
 | **Mango** | `v1.1.0` | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画阅读器 |
+| **Baozi** | `v1.0.0` | [Summe-rsnow/Baozi](https://github.com/Summe-rsnow/Baozi) | 轻量、原生的 Steam 加速、脚本注入、账号切换与原生挂卡工具 |
 
 ---
 
@@ -50,11 +51,11 @@
   - 内置 `ValueTone` 语义色调映射、`mono_font()` 等宽字体读取、统一圆角 `radius()` 以及 `MOTION_INSTANT_MS` / `MOTION_FAST_MS` / `MOTION_BASE_MS` / `MOTION_SLOW_MS` 动效时长常量，`hint_tooltip` 支持淡入/缩放动效并自动遵循 `reduce_motion`。
 
 - **🎯 `ui::icons` — 统一家族 24×24 矢量图标与品牌标**
-  - 集中维护 89 个统一风格的 24×24 `currentColor` 矢量图标常量与 `BENTO_BRAND_MARK` 品牌标（涵盖通用操作、导航、阅读与缩放、文件与媒体类型、磁盘与筛选、快捷键、代理与网络服务、安全证书、多账号与机器人、游戏与客户端启动等场景，包含 `USERS`、`USER`、`BOT`、`KEY`、`SERVER`、`SHIELD`、`WIFI`、`GAMEPAD`、`FILE_CODE`、`PIN`、`LOG_OUT`、`CPU`、`ROTATE_CW`、`FILE`、`IMAGE`、`VIDEO`、`MUSIC`、`ARCHIVE`、`CODE`、`BOOK`、`COLUMNS`、`STAR`、`ZOOM_IN`、`ZOOM_OUT`、`KEYBOARD`、`FOLDER_OPEN`、`ARROW_UP`、`ARROW_DOWN`、`HARD_DRIVE`、`POWER`、`FILTER`、`EYE` 等），并通过 `svg_icon` 动态绑定语义主题色。
+  - 集中维护 90 个统一风格的 24×24 `currentColor` 矢量图标常量与 `BENTO_BRAND_MARK` 品牌标（涵盖通用操作、导航、溢出菜单、阅读与缩放、文件与媒体类型、磁盘与筛选、快捷键、代理与网络服务、安全证书、多账号与机器人、游戏与客户端启动等场景，包含 `USERS`、`USER`、`BOT`、`KEY`、`SERVER`、`SHIELD`、`WIFI`、`GAMEPAD`、`FILE_CODE`、`PIN`、`LOG_OUT`、`CPU`、`ROTATE_CW`、`MORE_HORIZONTAL`、`FILE`、`IMAGE`、`VIDEO`、`MUSIC`、`ARCHIVE`、`CODE`、`BOOK`、`COLUMNS`、`STAR`、`ZOOM_IN`、`ZOOM_OUT`、`KEYBOARD`、`FOLDER_OPEN`、`ARROW_UP`、`ARROW_DOWN`、`HARD_DRIVE`、`POWER`、`FILTER`、`EYE` 等），并通过 `svg_icon` 动态绑定语义主题色。
   - 提供 `brand_mark_svg` 与 `bento_brand_mark`，保留应用 `assets/logo-mark.svg` 原生多色渐变而不覆盖内部色彩；同时提供 `png_data_uri` 将嵌入式 PNG 编码为系统托盘图标可用的 `ImageSrc`。
 
 - **🪟 `shell` — 桌面壳、窗口记忆、托盘与系统集成**
-  - **Window Model v2 与隐藏标题栏框架**：`desktop_window`、`desktop_window_with_options`（`DesktopWindowOptions`）、`init_desktop_window`、`init_desktop_window_with_options`、`restore_and_focus_window`、`is_window_fullscreen` / `set_window_fullscreen` / `toggle_window_fullscreen`、`bind_reopen_handler`、`set_window_progress` / `clear_window_progress`、`title_bar_shell`、`title_bar_right_with_theme`、`title_bar_brand`、`title_bar_brand_clickable` 与带未读更新圆点的 `about_icon_button`，适配 NSH 0.7.2 Window Model v2 与 `singleInstance` 唤起恢复、自动预留原生窗口按钮安全边距、支持窗口拖拽与任务栏进度并保证主题切换器始终靠右；当进程携带 `--silent` / `--minimized` / `--tray`（`is_silent_launch()`）启动时自动隐藏主窗口静默驻留托盘。
+  - **Window Model v2 与隐藏标题栏框架**：`desktop_window`、`desktop_window_with_options`（`DesktopWindowOptions`）、`init_desktop_window`、`init_desktop_window_with_options`、`restore_and_focus_window`、`is_window_fullscreen` / `set_window_fullscreen` / `toggle_window_fullscreen`、`bind_reopen_handler`、`set_window_progress` / `clear_window_progress`、`title_bar_shell`、`title_bar_right_with_theme`、`title_bar_brand`、`title_bar_brand_clickable` 与带未读更新圆点的 `about_icon_button`，适配 NSH 0.8.0 Window Model v2 与 `singleInstance` 唤起恢复、自动预留原生窗口按钮安全边距、支持窗口拖拽与任务栏进度并保证主题切换器始终靠右；当进程携带 `--silent` / `--minimized` / `--tray`（`is_silent_launch()`）启动时自动隐藏主窗口静默驻留托盘。
   - **内置双语国际化（`i18n`）**：提供 `BentoLocale`（`ZhCn` / `EnUs`）、`bento_locale()` 与 `set_bento_locale(...)`，让标题栏工具提示、主题切换、`开机自启` 开关与通知、关闭询问弹窗、托盘子菜单、全局快捷键编辑器以及 `about_dialog` / `about_dialog_with_tagline` 均可在中文与英文之间实时响应式切换。
   - **窗口尺寸与位置记忆及退出清理**：`remember_window_placement` / `remember_window_placement_with_key`（配合 `DEFAULT_WINDOW_PLACEMENT_KEY`、`save_window_placement`、`is_valid_window_placement`）在启动时恢复合法窗口位置与大小，使用 250ms 防抖自动持久化，并在最小化到托盘或 `on_app_quit` 退出时同步落盘；同时导出 `on_app_quit` 与同步封装 `register_quit_cleanup`，供下游应用在退出前确定性还原 Hosts、停止本地代理或关闭后台子进程。
   - **外观与关闭行为**：`theme_mode_segmented` 配合 `ThemeMode`（`from_key` / `as_key` / `apply` / `label`）实现「跟随系统 / 浅色 / 深色」三段切换；`bind_close_handler`、`close_behavior_submenu`、`confirm_close_dialog` 配合 `CloseBehavior`（`Ask` / `Tray` / `Exit`）统一处理关闭最小化到托盘或直接退出。
@@ -123,11 +124,11 @@ pub fn tray_icon_src() -> ImageSrc {
 
 ### 在家族应用中引入 Bento
 
-在应用的 `Cargo.toml` 中通过 Git Tag 引入稳定版本 `v1.4.0`：
+在应用的 `Cargo.toml` 中通过 Git Tag 引入稳定版本 `v1.5.0`：
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v1.4.0" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v1.5.0" }
 ```
 
 在同级目录同步开发与联调 `Bento` 时，可通过 `[patch]` 临时指向本地工作区：
@@ -155,7 +156,7 @@ cargo test
 ```text
 Bento/
 ├── assets/                 # 品牌 Logo 与向量标志（logo.svg / logo-mark.svg / icon.png）
-├── Cargo.toml              # Crate 元信息与依赖配置（v1.4.0，Rust 2024）
+├── Cargo.toml              # Crate 元信息与依赖配置（v1.5.0，Rust 2024）
 ├── LICENSE                 # Apache License 2.0 开源协议
 ├── README.md               # 项目说明文档
 ├── theme.json              # 家族统一浅色 / 深色语义色 Token（DEFAULT_THEME_JSON）
