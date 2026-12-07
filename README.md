@@ -29,7 +29,8 @@
 | **Wonton** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
 | **Sundae** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
 | **Ramen** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Ramen?style=flat-square&label=&color=f97316)](https://github.com/Summe-rsnow/Ramen/releases) | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | Windows 毫秒级 NTFS 全盘文件极速搜索工具 |
-| **Mango** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Mango?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mango/releases) | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画阅读器 |
+| **Mango** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Mango?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mango/releases) | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画与小说阅读器 |
+| **Matcha** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Matcha?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Matcha/releases) | [Summe-rsnow/Matcha](https://github.com/Summe-rsnow/Matcha) | 轻量纯净原生在线漫画与轻小说阅读器 |
 | **Baozi** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Baozi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Baozi/releases) | [Summe-rsnow/Baozi](https://github.com/Summe-rsnow/Baozi) | 轻量原生 Steam 加速、脚本注入、账号切换与自动挂卡工具 |
 
 ---
