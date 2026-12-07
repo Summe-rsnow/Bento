@@ -21,7 +21,8 @@ pub use hotkey::{hotkey_badge, hotkey_editor, hotkey_editor_with_presets, DEFAUL
 pub use icons::{bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon};
 pub use input::{
     checkbox, checkbox_labeled, radio_option, radio_option_labeled, search_input,
-    search_input_reactive, tag_input, text_field, text_field_reactive, textarea,
+    search_input_reactive, search_input_with_submit, tag_input, text_field, text_field_reactive,
+    textarea,
     textarea_reactive, toggle_switch, toggle_switch_labeled, toggle_switch_reactive,
 };
 pub use menu::{

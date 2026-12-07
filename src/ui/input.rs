@@ -95,7 +95,59 @@ pub fn search_input_reactive(
     on_change: impl Fn(&str) + 'static,
     on_clear: impl Fn() + 'static,
 ) -> View {
+    build_search_input(
+        value,
+        placeholder,
+        accessibility_label,
+        on_change,
+        None,
+        on_clear,
+    )
+}
+
+/// A search field with reactive labels and an `on_submit` callback (e.g. pressing Enter to run remote search).
+pub fn search_input_with_submit(
+    value: impl Fn() -> String + Copy + 'static,
+    placeholder: impl IntoReactive<String>,
+    accessibility_label: impl IntoReactive<SharedString>,
+    on_change: impl Fn(&str) + 'static,
+    on_submit: impl Fn(&str) + 'static,
+    on_clear: impl Fn() + 'static,
+) -> View {
+    build_search_input(
+        value,
+        placeholder,
+        accessibility_label,
+        on_change,
+        Some(Box::new(on_submit)),
+        on_clear,
+    )
+}
+
+fn build_search_input(
+    value: impl Fn() -> String + Copy + 'static,
+    placeholder: impl IntoReactive<String>,
+    accessibility_label: impl IntoReactive<SharedString>,
+    on_change: impl Fn(&str) + 'static,
+    on_submit: Option<Box<dyn Fn(&str) + 'static>>,
+    on_clear: impl Fn() + 'static,
+) -> View {
     let on_clear = Rc::new(on_clear);
+    let mut field = input()
+        .value(value)
+        .on_change(on_change)
+        .placeholder(placeholder)
+        .label(accessibility_label)
+        .flex_1()
+        .min_w(px(0.0))
+        .h_full()
+        .text_sm()
+        .text_color(move || theme().foreground);
+    if let Some(submit_cb) = on_submit {
+        field = field
+            .submit_behavior(SubmitBehavior::Submit)
+            .on_submit(move |v: &str| submit_cb(v));
+    }
     view()
         .h_8()
         .pl(px(10.0))
@@ -111,18 +163,7 @@ pub fn search_input_reactive(
         .child(svg_icon(icons::SEARCH, 14.0, move || {
             theme().muted_foreground
         }))
-        .child(
-            input()
-                .value(value)
-                .on_change(on_change)
-                .placeholder(placeholder)
-                .label(accessibility_label)
-                .flex_1()
-                .min_w(px(0.0))
-                .h_full()
-                .text_sm()
-                .text_color(move || theme().foreground),
-        )
+        .child(field)
         .child(when(move || !value().is_empty(), move || {
             let on_clear = Rc::clone(&on_clear);
             let clear_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::ClearSearch));
