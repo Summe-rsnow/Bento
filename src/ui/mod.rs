@@ -21,7 +21,8 @@ pub use hotkey::{hotkey_badge, hotkey_editor, hotkey_editor_with_presets, DEFAUL
 pub use icons::{bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon};
 pub use input::{
     checkbox, checkbox_labeled, radio_option, radio_option_labeled, search_input,
-    search_input_reactive, tag_input, text_field, textarea, toggle_switch, toggle_switch_labeled,
+    search_input_reactive, tag_input, text_field, text_field_reactive, textarea,
+    textarea_reactive, toggle_switch, toggle_switch_labeled, toggle_switch_reactive,
 };
 pub use menu::{
     styled_context_menu, styled_menu, styled_menu_item, styled_menu_item_checked,
@@ -30,8 +31,9 @@ pub use menu::{
 pub use nav::{filter_chip, sidebar_nav_item, sidebar_nav_item_reactive};
 pub use progress::progress_bar;
 pub use surface::{
-    card, confirm_dialog, divider, empty_state, meta_row, modal_dialog, notice_toast,
-    progress_modal_dialog, section_header, status_badge, toolbar_separator,
+    card, confirm_dialog, divider, empty_state, form_field, interactive_card_border, meta_row,
+    modal_dialog, notice_toast, progress_modal_dialog, section_header, status_badge,
+    toolbar_separator,
 };
 
 use nsh_base::theme;

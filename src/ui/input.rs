@@ -55,6 +55,26 @@ pub fn textarea(
         .focus(|s: StyleRefinement| s.border_color(move || theme().ring))
 }
 
+/// A one-line text field with reactive placeholder and accessibility label.
+pub fn text_field_reactive(
+    value: impl IntoReactive<String>,
+    placeholder: impl IntoReactive<String>,
+    a11y_label: impl IntoReactive<SharedString>,
+    on_change: impl Fn(&str) + 'static,
+) -> Input {
+    text_field(value, placeholder, on_change).label(a11y_label)
+}
+
+/// A multiline text area with reactive placeholder and accessibility label.
+pub fn textarea_reactive(
+    value: impl IntoReactive<String>,
+    placeholder: impl IntoReactive<String>,
+    a11y_label: impl IntoReactive<SharedString>,
+    on_change: impl Fn(&str) + 'static,
+) -> Input {
+    textarea(value, placeholder, on_change).label(a11y_label)
+}
+
 /// A search field with a leading magnifying glass icon and a one-click clear button.
 pub fn search_input(
     value: impl Fn() -> String + Copy + 'static,
@@ -348,6 +368,15 @@ pub fn toggle_switch_labeled(
         label,
         on_change,
     )
+}
+
+/// A themed toggle switch without adjacent label accepting any reactive accessibility label prop.
+pub fn toggle_switch_reactive<M>(
+    checked: impl Fn() -> bool + Copy + 'static,
+    accessibility_label: impl nsh_core::element::IntoProp<Option<SharedString>, M>,
+    on_change: impl Fn(bool) + 'static,
+) -> impl IntoElement {
+    build_toggle_switch(checked, accessibility_label, None, on_change)
 }
 
 fn build_toggle_switch<M>(

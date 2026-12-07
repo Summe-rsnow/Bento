@@ -26,6 +26,7 @@
 | 工具 | 最新版本 | 仓库 | 定位 |
 |---|---|---|---|
 | **Bento** | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面壳基础设施 |
+| **Mochi** | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Mochi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mochi/tags) | [Summe-rsnow/Mochi](https://github.com/Summe-rsnow/Mochi) | 共享漫画与小说阅读领域引擎（分页、繁简转换、图片 LRU 与沉浸阅读器 UI） |
 | **Wonton** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
 | **Sundae** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
 | **Ramen** | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Ramen?style=flat-square&label=&color=f97316)](https://github.com/Summe-rsnow/Ramen/releases) | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | Windows 毫秒级 NTFS 全盘文件极速搜索工具 |

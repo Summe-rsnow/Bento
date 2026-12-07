@@ -1,6 +1,7 @@
 //! Surfaces, badges, hairlines, empty states, floating toasts, and modal dialogs.
 
 use nsh_base::{dialog, theme};
+use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
 use crate::i18n::{self, bento_locale, CopyKey};
@@ -201,6 +202,35 @@ pub fn meta_row(label: impl IntoReactive<SharedString>, value: impl IntoElement)
                 .text_color(move || theme().muted_foreground),
         )
         .child(value)
+}
+
+/// A labeled form field wrapper (`label` above `control`).
+pub fn form_field(
+    label: impl IntoReactive<SharedString>,
+    control: impl IntoElement,
+) -> impl IntoElement {
+    view()
+        .gap_1()
+        .child(
+            text(label)
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || theme().muted_foreground),
+        )
+        .child(control)
+}
+
+/// Standard interactive card surface style helper highlighting selected borders.
+pub fn interactive_card_border(s: StyleRefinement, selected: bool) -> StyleRefinement {
+    s.border_1()
+        .border_color(move || {
+            if selected {
+                theme().primary
+            } else {
+                theme().border
+            }
+        })
+        .bg(move || theme().card)
 }
 
 /// Standard confirmation modal dialog with optional warning icon, description, custom content slot,
