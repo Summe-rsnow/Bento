@@ -21,15 +21,15 @@ pub use hotkey::{hotkey_badge, hotkey_editor, hotkey_editor_with_presets, DEFAUL
 pub use icons::{bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon};
 pub use input::{
     checkbox, checkbox_labeled, radio_option, radio_option_labeled, search_input,
-    search_input_reactive, search_input_with_submit, tag_input, text_field, text_field_reactive,
-    textarea,
-    textarea_reactive, toggle_switch, toggle_switch_labeled, toggle_switch_reactive,
+    search_input_reactive, search_input_with_submit, slider, tag_input, text_field,
+    text_field_reactive, textarea, textarea_reactive, toggle_switch, toggle_switch_labeled,
+    toggle_switch_reactive,
 };
 pub use menu::{
     styled_context_menu, styled_menu, styled_menu_item, styled_menu_item_checked,
     styled_menu_separator, styled_popover,
 };
-pub use nav::{filter_chip, sidebar_nav_item, sidebar_nav_item_reactive};
+pub use nav::{bottom_nav_item, filter_chip, sidebar_nav_item, sidebar_nav_item_reactive};
 pub use progress::progress_bar;
 pub use surface::{
     card, confirm_dialog, divider, empty_state, form_field, interactive_card_border, meta_row,

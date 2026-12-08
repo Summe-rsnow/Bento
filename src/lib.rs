@@ -6,7 +6,10 @@ pub mod drag_list;
 pub mod format;
 pub mod hotkey;
 pub mod i18n;
+pub mod notifications;
 pub mod shell;
+pub mod system_status;
+pub mod theme_accent;
 pub mod ui;
 pub mod updater;
 

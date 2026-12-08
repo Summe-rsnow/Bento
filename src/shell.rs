@@ -1098,13 +1098,32 @@ impl Default for NoticeCenter {
     }
 }
 
+/// Returns `true` when running on a mobile OS (Android or iOS).
+pub fn is_mobile_platform() -> bool {
+    matches!(
+        os(),
+        nsh_core::platform::Os::Android | nsh_core::platform::Os::Ios
+    )
+}
+
 #[cfg(not(target_os = "windows"))]
 fn open_with_system_launcher(path: &Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
-    let program = "open";
+    {
+        Command::new("open").arg(path).spawn().map(|_| ())
+    }
     #[cfg(target_os = "linux")]
-    let program = "xdg-open";
-    Command::new(program).arg(path).spawn().map(|_| ())
+    {
+        Command::new("xdg-open").arg(path).spawn().map(|_| ())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = path;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "System file launcher is not available on this platform",
+        ))
+    }
 }
 
 /// Opens a local directory in the system file manager.

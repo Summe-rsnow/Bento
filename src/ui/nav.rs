@@ -162,3 +162,88 @@ pub fn filter_chip(
                 }),
         )
 }
+
+/// A mobile bottom-bar navigation tab with 48dp+ touch target, active pill indicator,
+/// icon, label, and optional numeric badge.
+pub fn bottom_nav_item(
+    selected: impl Fn() -> bool + Copy + 'static,
+    icon_markup: &'static str,
+    label: impl IntoReactive<SharedString>,
+    badge_count: impl Fn() -> Option<usize> + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let label = label.into_reactive();
+    let a11y_label = label.clone().map(Some);
+    button()
+        .on_press(on_press)
+        .selected(selected)
+        .accessibility_label(a11y_label)
+        .flex_1()
+        .min_w(px(0.0))
+        .min_h(px(52.0))
+        .py_1p5()
+        .items_center()
+        .justify_center()
+        .gap(px(3.0))
+        .active(|s| s.scale(0.95))
+        .transition_transform()
+        .duration(MOTION_FAST_MS)
+        .focus_visible(focus_ring)
+        .child(
+            view()
+                .relative()
+                .w(px(48.0))
+                .h(px(28.0))
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .style_when(selected, |s| s.bg(move || theme().accent))
+                .child(svg_icon(icon_markup, 18.0, move || {
+                    if selected() {
+                        theme().primary
+                    } else {
+                        theme().muted_foreground
+                    }
+                }))
+                .child(when(
+                    move || badge_count().is_some_and(|n| n > 0),
+                    move || {
+                        view()
+                            .absolute()
+                            .top(px(-2.0))
+                            .right(px(4.0))
+                            .min_w(px(16.0))
+                            .h(px(16.0))
+                            .px(px(4.0))
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(move || theme().primary)
+                            .child(
+                                text(move || {
+                                    badge_count()
+                                        .map(|n| if n > 99 { "99+".to_owned() } else { n.to_string() })
+                                        .unwrap_or_default()
+                                })
+                                .text_xs()
+                                .tabular_nums()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().primary_foreground),
+                            )
+                    },
+                )),
+        )
+        .child(
+            text(label)
+                .number_of_lines(1)
+                .text_xs()
+                .style_with(move |s| {
+                    if selected() {
+                        s.font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || theme().primary)
+                    } else {
+                        s.text_color(move || theme().muted_foreground)
+                    }
+                }),
+        )
+}

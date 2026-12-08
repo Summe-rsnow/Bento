@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use nsh_base::{button, input, switch, theme, Input};
+use nsh_base::{button, input, slider as base_slider, switch, theme, Input, SliderValue};
 use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
@@ -22,6 +22,7 @@ pub fn text_field(
         .value(value)
         .on_change(on_change)
         .placeholder(placeholder)
+        .app_class("placeholder:text-muted-foreground")
         .h_8()
         .px_3()
         .text_sm()
@@ -44,6 +45,7 @@ pub fn textarea(
         .on_change(on_change)
         .multiline(true)
         .placeholder(placeholder)
+        .app_class("placeholder:text-muted-foreground")
         .h(px(96.0))
         .p_2()
         .text_xs()
@@ -137,6 +139,7 @@ fn build_search_input(
         .value(value)
         .on_change(on_change)
         .placeholder(placeholder)
+        .app_class("placeholder:text-muted-foreground")
         .label(accessibility_label)
         .flex_1()
         .min_w(px(0.0))
@@ -271,6 +274,7 @@ pub fn tag_input(
             input()
                 .value(move || draft.get())
                 .placeholder(placeholder)
+                .app_class("placeholder:text-muted-foreground")
                 .submit_behavior(SubmitBehavior::Submit)
                 .flex_1()
                 .min_w(px(100.0))
@@ -558,4 +562,31 @@ fn build_radio_option<M>(
                         .text_color(move || theme().muted_foreground),
                 ),
         )
+}
+
+/// A themed single-value horizontal slider backed by `nsh_base::slider()`.
+///
+/// `on_change` fires continuously while dragging; `on_change_end` fires once
+/// when the pointer lifts or a keyboard step completes (ideal for persisting limits).
+pub fn slider(
+    value: impl Fn() -> f64 + Copy + 'static,
+    min: f64,
+    max: f64,
+    step: f64,
+    accessibility_label: impl IntoReactive<SharedString>,
+    on_change: impl Fn(f64) + 'static,
+    on_change_end: impl Fn(f64) + 'static,
+) -> impl IntoElement {
+    base_slider()
+        .value(move || SliderValue::Single(value()))
+        .min(min)
+        .max(max)
+        .step(step)
+        .accessibility_label(accessibility_label.into_reactive().map(Some))
+        .track_class("w-full h-6 justify-center")
+        .indicator_class("h-1.5 rounded-full bg-muted")
+        .range_class("rounded-full bg-primary")
+        .thumb_class("size-4 rounded-full bg-background border-2 border-primary transition-transform duration-150 hover:scale-110 active:scale-95 data-dragging:scale-110 focus-visible:outline-2 focus-visible:outline-ring")
+        .on_change(move |v: &SliderValue| on_change(v.end()))
+        .on_change_end(move |v: &SliderValue| on_change_end(v.end()))
 }
