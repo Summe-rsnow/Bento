@@ -126,9 +126,14 @@ pub fn read_battery() -> Option<BatteryState> {
         })
     }
 
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(target_os = "linux")]
     {
         read_sysfs_battery()
+    }
+
+    #[cfg(target_os = "android")]
+    {
+        read_android_battery().or_else(read_sysfs_battery)
     }
 
     #[cfg(target_os = "macos")]
@@ -145,6 +150,86 @@ pub fn read_battery() -> Option<BatteryState> {
     {
         None
     }
+}
+
+#[cfg(target_os = "android")]
+fn read_android_battery() -> Option<BatteryState> {
+    use jni::objects::JValue;
+    use jni::sys::{jint, jsize, JavaVM as RawJavaVM, JNI_OK};
+
+    type GetCreatedJavaVmsFn =
+        unsafe extern "C" fn(*mut *mut RawJavaVM, jsize, *mut jsize) -> jint;
+
+    let sym = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"JNI_GetCreatedJavaVMs".as_ptr()) };
+    if sym.is_null() {
+        return None;
+    }
+    let get_vms: GetCreatedJavaVmsFn = unsafe { std::mem::transmute(sym) };
+    let mut vm_ptr: *mut RawJavaVM = std::ptr::null_mut();
+    let mut count: jsize = 0;
+    let status = unsafe { get_vms(&mut vm_ptr, 1, &mut count) };
+    if status != JNI_OK || count < 1 || vm_ptr.is_null() {
+        return None;
+    }
+
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+
+    let app = env
+        .call_static_method(
+            "android/app/ActivityThread",
+            "currentApplication",
+            "()Landroid/app/Application;",
+            &[],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    if app.is_null() {
+        return None;
+    }
+
+    let svc_name = env.new_string("batterymanager").ok()?;
+    let bm = env
+        .call_method(
+            &app,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[JValue::Object(&svc_name)],
+        )
+        .ok()?
+        .l()
+        .ok()?;
+    if bm.is_null() {
+        return None;
+    }
+
+    // android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY = 4
+    const BATTERY_PROPERTY_CAPACITY: jint = 4;
+    let cap = env
+        .call_method(
+            &bm,
+            "getIntProperty",
+            "(I)I",
+            &[JValue::Int(BATTERY_PROPERTY_CAPACITY)],
+        )
+        .ok()?
+        .i()
+        .ok()?;
+    if !(0..=100).contains(&cap) {
+        return None;
+    }
+
+    let charging = env
+        .call_method(&bm, "isCharging", "()Z", &[])
+        .ok()
+        .and_then(|v| v.z().ok())
+        .unwrap_or(false);
+
+    Some(BatteryState {
+        percent: cap as u8,
+        charging,
+    })
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
