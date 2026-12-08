@@ -1106,6 +1106,8 @@ pub fn is_mobile_platform() -> bool {
     )
 }
 
+pub use crate::responsive::{effective_safe_insets, LayoutMetrics, SafeInsets, ViewportClass};
+
 #[cfg(not(target_os = "windows"))]
 fn open_with_system_launcher(path: &Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]

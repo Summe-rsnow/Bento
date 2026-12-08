@@ -9,6 +9,7 @@ pub mod input;
 pub mod menu;
 pub mod nav;
 pub mod progress;
+pub mod sheet;
 pub mod surface;
 
 pub use button::{
@@ -31,6 +32,7 @@ pub use menu::{
 };
 pub use nav::{bottom_nav_item, filter_chip, sidebar_nav_item, sidebar_nav_item_reactive};
 pub use progress::progress_bar;
+pub use sheet::{action_sheet, ActionSheetItem, ActionSheetTone};
 pub use surface::{
     card, confirm_dialog, divider, empty_state, form_field, interactive_card_border, meta_row,
     modal_dialog, notice_toast, progress_modal_dialog, section_header, status_badge,

@@ -154,82 +154,157 @@ pub fn read_battery() -> Option<BatteryState> {
 
 #[cfg(target_os = "android")]
 fn read_android_battery() -> Option<BatteryState> {
-    use jni::objects::JValue;
-    use jni::sys::{jint, jsize, JavaVM as RawJavaVM, JNI_OK};
+    use jni::objects::{JObject, JValue};
+    use jni::sys::jint;
 
-    type GetCreatedJavaVmsFn =
-        unsafe extern "C" fn(*mut *mut RawJavaVM, jsize, *mut jsize) -> jint;
-
-    let sym = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"JNI_GetCreatedJavaVMs".as_ptr()) };
-    if sym.is_null() {
-        return None;
-    }
-    let get_vms: GetCreatedJavaVmsFn = unsafe { std::mem::transmute(sym) };
-    let mut vm_ptr: *mut RawJavaVM = std::ptr::null_mut();
-    let mut count: jsize = 0;
-    let status = unsafe { get_vms(&mut vm_ptr, 1, &mut count) };
-    if status != JNI_OK || count < 1 || vm_ptr.is_null() {
+    let ctx = ndk_context::android_context();
+    let vm_ptr = ctx.vm();
+    let app_ptr = ctx.context();
+    if vm_ptr.is_null() || app_ptr.is_null() {
         return None;
     }
 
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) }.ok()?;
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
     let mut env = vm.attach_current_thread().ok()?;
+    // SAFETY: `ndk_context` stores a valid global reference to Android's Application Context.
+    let app = unsafe { JObject::from_raw(app_ptr.cast()) };
 
-    let app = env
-        .call_static_method(
-            "android/app/ActivityThread",
-            "currentApplication",
-            "()Landroid/app/Application;",
-            &[],
-        )
-        .ok()?
-        .l()
-        .ok()?;
-    if app.is_null() {
-        return None;
-    }
+    // Run all JNI calls inside a bounded local frame so periodic 30s polls never leak local refs.
+    let result = env.with_local_frame(24, |env| -> jni::errors::Result<Option<BatteryState>> {
+        // 1. Primary path: official public sticky broadcast `ACTION_BATTERY_CHANGED`
+        let sticky_res: Option<BatteryState> = (|| {
+            let action = env.new_string("android.intent.action.BATTERY_CHANGED").ok()?;
+            let filter = env
+                .new_object(
+                    "android/content/IntentFilter",
+                    "(Ljava/lang/String;)V",
+                    &[JValue::Object(&action)],
+                )
+                .ok()?;
+            let null_receiver = JObject::null();
+            let intent = env
+                .call_method(
+                    &app,
+                    "registerReceiver",
+                    "(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;",
+                    &[JValue::Object(&null_receiver), JValue::Object(&filter)],
+                )
+                .ok()?
+                .l()
+                .ok()?;
+            if intent.is_null() {
+                return None;
+            }
 
-    let svc_name = env.new_string("batterymanager").ok()?;
-    let bm = env
-        .call_method(
-            &app,
-            "getSystemService",
-            "(Ljava/lang/String;)Ljava/lang/Object;",
-            &[JValue::Object(&svc_name)],
-        )
-        .ok()?
-        .l()
-        .ok()?;
-    if bm.is_null() {
-        return None;
-    }
+            let key_level = env.new_string("level").ok()?;
+            let level = env
+                .call_method(
+                    &intent,
+                    "getIntExtra",
+                    "(Ljava/lang/String;I)I",
+                    &[JValue::Object(&key_level), JValue::Int(-1)],
+                )
+                .ok()?
+                .i()
+                .ok()?;
 
-    // android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY = 4
-    const BATTERY_PROPERTY_CAPACITY: jint = 4;
-    let cap = env
-        .call_method(
-            &bm,
-            "getIntProperty",
-            "(I)I",
-            &[JValue::Int(BATTERY_PROPERTY_CAPACITY)],
-        )
-        .ok()?
-        .i()
-        .ok()?;
-    if !(0..=100).contains(&cap) {
-        return None;
-    }
+            let key_scale = env.new_string("scale").ok()?;
+            let scale = env
+                .call_method(
+                    &intent,
+                    "getIntExtra",
+                    "(Ljava/lang/String;I)I",
+                    &[JValue::Object(&key_scale), JValue::Int(100)],
+                )
+                .ok()?
+                .i()
+                .ok()?;
 
-    let charging = env
-        .call_method(&bm, "isCharging", "()Z", &[])
-        .ok()
-        .and_then(|v| v.z().ok())
-        .unwrap_or(false);
+            if level < 0 || scale <= 0 {
+                return None;
+            }
 
-    Some(BatteryState {
-        percent: cap as u8,
-        charging,
-    })
+            let key_status = env.new_string("status").ok()?;
+            let status = env
+                .call_method(
+                    &intent,
+                    "getIntExtra",
+                    "(Ljava/lang/String;I)I",
+                    &[JValue::Object(&key_status), JValue::Int(-1)],
+                )
+                .ok()
+                .and_then(|v| v.i().ok())
+                .unwrap_or(-1);
+
+            // BatteryManager.BATTERY_STATUS_CHARGING = 2, BATTERY_STATUS_FULL = 5
+            let charging = status == 2 || status == 5;
+            let pct = ((level as f32 * 100.0) / (scale as f32))
+                .round()
+                .clamp(0.0, 100.0) as u8;
+            Some(BatteryState {
+                percent: pct,
+                charging,
+            })
+        })();
+
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        if sticky_res.is_some() {
+            return Ok(sticky_res);
+        }
+
+        // 2. Fallback path: `BatteryManager.getIntProperty(BATTERY_PROPERTY_CAPACITY)`
+        let bm_res: Option<BatteryState> = (|| {
+            let svc_name = env.new_string("batterymanager").ok()?;
+            let bm = env
+                .call_method(
+                    &app,
+                    "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[JValue::Object(&svc_name)],
+                )
+                .ok()?
+                .l()
+                .ok()?;
+            if bm.is_null() {
+                return None;
+            }
+
+            const BATTERY_PROPERTY_CAPACITY: jint = 4;
+            let cap = env
+                .call_method(
+                    &bm,
+                    "getIntProperty",
+                    "(I)I",
+                    &[JValue::Int(BATTERY_PROPERTY_CAPACITY)],
+                )
+                .ok()?
+                .i()
+                .ok()?;
+            if !(0..=100).contains(&cap) {
+                return None;
+            }
+
+            let charging = env
+                .call_method(&bm, "isCharging", "()Z", &[])
+                .ok()
+                .and_then(|v| v.z().ok())
+                .unwrap_or(false);
+
+            Some(BatteryState {
+                percent: cap as u8,
+                charging,
+            })
+        })();
+
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        Ok(bm_res)
+    });
+
+    result.ok().flatten()
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
