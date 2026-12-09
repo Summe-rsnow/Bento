@@ -1353,11 +1353,22 @@ mod tests {
         assert_eq!(windows_fallback_dir(&missing), Some(dir.as_path()));
 
         assert_eq!(windows_select_raw_arg(Path::new("")), None);
-        assert_eq!(windows_select_raw_arg(Path::new("C:\\")), None);
-        assert_eq!(
-            windows_fallback_dir(Path::new("C:\\")),
-            Some(Path::new("C:\\"))
-        );
+        #[cfg(windows)]
+        {
+            assert_eq!(windows_select_raw_arg(Path::new("C:\\")), None);
+            assert_eq!(
+                windows_fallback_dir(Path::new("C:\\")),
+                Some(Path::new("C:\\"))
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            assert_eq!(windows_select_raw_arg(Path::new("/")), None);
+            assert_eq!(
+                windows_fallback_dir(Path::new("/")),
+                Some(Path::new("/"))
+            );
+        }
         assert_eq!(linux_reveal_dir(Path::new("file.txt")), Path::new("."));
         assert_eq!(
             linux_reveal_dir(Path::new("/tmp/test/file.txt")),
