@@ -1,9 +1,119 @@
-//! Bilingual (`zh-CN` / `en-US`) UI copy and surface-global reactive locale for Bento.
+//! Bilingual (`zh-CN` / `en-US`) UI copy loaded from `assets/locales/*.json`
+//! and surface-global reactive locale for Bento.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::OnceLock;
 
 use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::shell::{CloseBehavior, ThemeMode};
+
+/// Compile-time embedded bilingual (`zh-CN` / `en-US`) JSON locale catalog.
+///
+/// Designed for `static` declarations with zero boilerplate:
+/// ```ignore
+/// static LOCALES: bento::LocaleCatalog = bento::LocaleCatalog::new(
+///     include_str!("../assets/locales/zh-CN.json"),
+///     include_str!("../assets/locales/en-US.json"),
+/// );
+/// ```
+pub struct LocaleCatalog {
+    zh_cn_json: &'static str,
+    en_us_json: &'static str,
+    zh_cn: OnceLock<HashMap<String, String>>,
+    en_us: OnceLock<HashMap<String, String>>,
+}
+
+impl LocaleCatalog {
+    /// Creates a lazily-parsed catalog from embedded `zh-CN` and `en-US` JSON strings.
+    pub const fn new(zh_cn_json: &'static str, en_us_json: &'static str) -> Self {
+        Self {
+            zh_cn_json,
+            en_us_json,
+            zh_cn: OnceLock::new(),
+            en_us: OnceLock::new(),
+        }
+    }
+
+    fn table(&self, locale: BentoLocale) -> &HashMap<String, String> {
+        match locale {
+            BentoLocale::ZhCn => self
+                .zh_cn
+                .get_or_init(|| serde_json::from_str(self.zh_cn_json).expect("invalid zh-CN locale JSON")),
+            BentoLocale::EnUs => self
+                .en_us
+                .get_or_init(|| serde_json::from_str(self.en_us_json).expect("invalid en-US locale JSON")),
+        }
+    }
+
+    /// Looks up a static translation key for an explicit [`BentoLocale`], falling back to `key`.
+    pub fn t(&'static self, locale: BentoLocale, key: &'static str) -> &'static str {
+        self.table(locale)
+            .get(key)
+            .map(String::as_str)
+            .unwrap_or(key)
+    }
+
+    /// Formats a localized `{placeholder}` template string for an explicit [`BentoLocale`].
+    pub fn tf(&self, locale: BentoLocale, key: &'static str, args: &[(&str, &str)]) -> String {
+        let mut out = self
+            .table(locale)
+            .get(key)
+            .map(String::as_str)
+            .unwrap_or(key)
+            .to_owned();
+        for (name, val) in args {
+            let token = format!("{{{name}}}");
+            out = out.replace(&token, val);
+        }
+        out
+    }
+
+    /// Reactively translates `key` using the active [`bento_locale()`].
+    pub fn tr(&'static self, key: &'static str) -> SharedString {
+        SharedString::from(self.t(bento_locale(), key))
+    }
+
+    /// Reactively formats a `{placeholder}` template using the active [`bento_locale()`].
+    pub fn trf(&self, key: &'static str, args: &[(&str, &str)]) -> String {
+        self.tf(bento_locale(), key, args)
+    }
+
+    /// Asserts that `zh-CN` and `en-US` JSON files parse cleanly and share identical non-empty keys.
+    /// Call from a `#[test]` in every crate owning a [`LocaleCatalog`].
+    pub fn assert_valid(&self, catalog_name: &str) {
+        let zh = self.table(BentoLocale::ZhCn);
+        let en = self.table(BentoLocale::EnUs);
+        let zh_keys: BTreeSet<&str> = zh.keys().map(String::as_str).collect();
+        let en_keys: BTreeSet<&str> = en.keys().map(String::as_str).collect();
+        assert_eq!(
+            zh_keys, en_keys,
+            "{catalog_name}: zh-CN.json and en-US.json keys must match"
+        );
+        assert!(
+            !zh_keys.is_empty(),
+            "{catalog_name}: locale catalog must not be empty"
+        );
+        for (k, v) in zh {
+            assert!(
+                !v.trim().is_empty(),
+                "{catalog_name}: empty zh-CN translation for {k}"
+            );
+        }
+        for (k, v) in en {
+            assert!(
+                !v.trim().is_empty(),
+                "{catalog_name}: empty en-US translation for {k}"
+            );
+        }
+    }
+}
+
+static BENTO_LOCALES: LocaleCatalog = LocaleCatalog::new(
+    include_str!("../assets/locales/zh-CN.json"),
+    include_str!("../assets/locales/en-US.json"),
+);
 
 /// Supported UI locales for Bento shared components and desktop shell helpers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +173,14 @@ pub fn set_bento_locale(locale: BentoLocale) {
     }
 }
 
+fn lookup(locale: BentoLocale, key: &'static str) -> &'static str {
+    BENTO_LOCALES.t(locale, key)
+}
+
+fn format_template(locale: BentoLocale, key: &'static str, args: &[(&str, &str)]) -> String {
+    BENTO_LOCALES.tf(locale, key, args)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum CopyKey {
     // Shell & title bar
@@ -86,6 +204,8 @@ pub(crate) enum CopyKey {
     // UI controls
     ClearSearch,
     DismissNotice,
+    Loading,
+    Retry,
 
     // Global hotkey
     HotkeyDisabled,
@@ -116,257 +236,124 @@ pub(crate) enum CopyKey {
     ErrMissingTagName,
 }
 
-pub(crate) fn tr(locale: BentoLocale, key: CopyKey) -> &'static str {
-    match (locale, key) {
-        (BentoLocale::ZhCn, CopyKey::About) => "关于",
-        (BentoLocale::EnUs, CopyKey::About) => "About",
-
-        (BentoLocale::ZhCn, CopyKey::CloseBehaviorSubmenu) => "点击关闭按钮时",
-        (BentoLocale::EnUs, CopyKey::CloseBehaviorSubmenu) => "When closing",
-
-        (BentoLocale::ZhCn, CopyKey::AutostartLabel) => "开机自启",
-        (BentoLocale::EnUs, CopyKey::AutostartLabel) => "Launch at login",
-
-        (BentoLocale::ZhCn, CopyKey::CloseDialogPrompt) => "点击关闭按钮时希望如何处理？",
-        (BentoLocale::EnUs, CopyKey::CloseDialogPrompt) => {
-            "What should happen when you close the window?"
+impl CopyKey {
+    const fn as_key(self) -> &'static str {
+        match self {
+            Self::About => "About",
+            Self::CloseBehaviorSubmenu => "CloseBehaviorSubmenu",
+            Self::AutostartLabel => "AutostartLabel",
+            Self::CloseDialogPrompt => "CloseDialogPrompt",
+            Self::CloseDialogTrayTitle => "CloseDialogTrayTitle",
+            Self::CloseDialogTrayDesc => "CloseDialogTrayDesc",
+            Self::CloseDialogExitTitle => "CloseDialogExitTitle",
+            Self::CloseDialogRememberShort => "CloseDialogRememberShort",
+            Self::CloseDialogRememberFull => "CloseDialogRememberFull",
+            Self::Cancel => "Cancel",
+            Self::Confirm => "Confirm",
+            Self::AutoStartEnabled => "AutoStartEnabled",
+            Self::AutoStartDisabled => "AutoStartDisabled",
+            Self::AutoStartUninitialized => "AutoStartUninitialized",
+            Self::ClearSearch => "ClearSearch",
+            Self::DismissNotice => "DismissNotice",
+            Self::Loading => "Loading",
+            Self::Retry => "Retry",
+            Self::HotkeyDisabled => "HotkeyDisabled",
+            Self::HotkeyRegistering => "HotkeyRegistering",
+            Self::HotkeyInvalid => "HotkeyInvalid",
+            Self::HotkeyEnableLabel => "HotkeyEnableLabel",
+            Self::HotkeyPresetsLabel => "HotkeyPresetsLabel",
+            Self::HotkeyPlaceholder => "HotkeyPlaceholder",
+            Self::HotkeyInputA11y => "HotkeyInputA11y",
+            Self::HotkeyApplyBtn => "HotkeyApplyBtn",
+            Self::HotkeyActivePrefix => "HotkeyActivePrefix",
+            Self::HotkeyRegisteringHint => "HotkeyRegisteringHint",
+            Self::HotkeyHelpHint => "HotkeyHelpHint",
+            Self::AboutCurrentVersion => "AboutCurrentVersion",
+            Self::AboutLicense => "AboutLicense",
+            Self::AboutRepo => "AboutRepo",
+            Self::AboutUpdates => "AboutUpdates",
+            Self::AboutCheckingBtn => "AboutCheckingBtn",
+            Self::AboutCheckBtn => "AboutCheckBtn",
+            Self::AboutIdle => "AboutIdle",
+            Self::AboutChecking => "AboutChecking",
+            Self::AboutNoRelease => "AboutNoRelease",
+            Self::AboutDownloadBtn => "AboutDownloadBtn",
+            Self::AboutReleasesLink => "AboutReleasesLink",
+            Self::AboutCloseBtn => "AboutCloseBtn",
+            Self::ErrMissingTagName => "ErrMissingTagName",
         }
-
-        (BentoLocale::ZhCn, CopyKey::CloseDialogTrayTitle) => "最小化到系统托盘",
-        (BentoLocale::EnUs, CopyKey::CloseDialogTrayTitle) => "Minimize to tray",
-
-        (BentoLocale::ZhCn, CopyKey::CloseDialogTrayDesc) => {
-            "隐藏主窗口，可从右下角托盘图标随时恢复"
-        }
-        (BentoLocale::EnUs, CopyKey::CloseDialogTrayDesc) => {
-            "Hide the window and restore it anytime from the system tray"
-        }
-
-        (BentoLocale::ZhCn, CopyKey::CloseDialogExitTitle) => "退出应用",
-        (BentoLocale::EnUs, CopyKey::CloseDialogExitTitle) => "Exit application",
-
-        (BentoLocale::ZhCn, CopyKey::CloseDialogRememberShort) => "不再提示",
-        (BentoLocale::EnUs, CopyKey::CloseDialogRememberShort) => "Don't ask again",
-
-        (BentoLocale::ZhCn, CopyKey::CloseDialogRememberFull) => {
-            "不再提示（可在托盘右键菜单随时修改）"
-        }
-        (BentoLocale::EnUs, CopyKey::CloseDialogRememberFull) => {
-            "Don't ask again (changeable in the tray menu)"
-        }
-
-        (BentoLocale::ZhCn, CopyKey::Cancel) => "取消",
-        (BentoLocale::EnUs, CopyKey::Cancel) => "Cancel",
-
-        (BentoLocale::ZhCn, CopyKey::Confirm) => "确定",
-        (BentoLocale::EnUs, CopyKey::Confirm) => "Confirm",
-
-        (BentoLocale::ZhCn, CopyKey::AutoStartEnabled) => "已开启开机自启",
-        (BentoLocale::EnUs, CopyKey::AutoStartEnabled) => "Launch at login enabled",
-
-        (BentoLocale::ZhCn, CopyKey::AutoStartDisabled) => "已关闭开机自启",
-        (BentoLocale::EnUs, CopyKey::AutoStartDisabled) => "Launch at login disabled",
-
-        (BentoLocale::ZhCn, CopyKey::AutoStartUninitialized) => {
-            "设置开机自启失败：未初始化自启配置"
-        }
-        (BentoLocale::EnUs, CopyKey::AutoStartUninitialized) => {
-            "Failed to set launch at login: autostart not initialized"
-        }
-
-        (BentoLocale::ZhCn, CopyKey::ClearSearch) => "清空搜索",
-        (BentoLocale::EnUs, CopyKey::ClearSearch) => "Clear search",
-
-        (BentoLocale::ZhCn, CopyKey::DismissNotice) => "关闭提示",
-        (BentoLocale::EnUs, CopyKey::DismissNotice) => "Dismiss notice",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyDisabled) => "未启用",
-        (BentoLocale::EnUs, CopyKey::HotkeyDisabled) => "Disabled",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyRegistering) => "正在注册…",
-        (BentoLocale::EnUs, CopyKey::HotkeyRegistering) => "Registering…",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyInvalid) => "快捷键无效",
-        (BentoLocale::EnUs, CopyKey::HotkeyInvalid) => "Invalid shortcut",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyEnableLabel) => "启用全局快捷键",
-        (BentoLocale::EnUs, CopyKey::HotkeyEnableLabel) => "Enable global shortcut",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyPresetsLabel) => "预设",
-        (BentoLocale::EnUs, CopyKey::HotkeyPresetsLabel) => "Presets",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyPlaceholder) => "例如 alt+space 或 ctrl+shift+space",
-        (BentoLocale::EnUs, CopyKey::HotkeyPlaceholder) => "e.g. alt+space or ctrl+shift+space",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyInputA11y) => "自定义快捷键",
-        (BentoLocale::EnUs, CopyKey::HotkeyInputA11y) => "Custom shortcut",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyApplyBtn) => "应用",
-        (BentoLocale::EnUs, CopyKey::HotkeyApplyBtn) => "Apply",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyActivePrefix) => "当前生效：",
-        (BentoLocale::EnUs, CopyKey::HotkeyActivePrefix) => "Active:",
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyRegisteringHint) => "正在向系统注册全局快捷键…",
-        (BentoLocale::EnUs, CopyKey::HotkeyRegisteringHint) => {
-            "Registering global shortcut with the system…"
-        }
-
-        (BentoLocale::ZhCn, CopyKey::HotkeyHelpHint) => {
-            "支持 alt / ctrl / shift / mod / win + 按键（如 alt+space）"
-        }
-        (BentoLocale::EnUs, CopyKey::HotkeyHelpHint) => {
-            "Supports alt / ctrl / shift / mod / win + key (e.g. alt+space)"
-        }
-
-        (BentoLocale::ZhCn, CopyKey::AboutCurrentVersion) => "当前版本",
-        (BentoLocale::EnUs, CopyKey::AboutCurrentVersion) => "Version",
-
-        (BentoLocale::ZhCn, CopyKey::AboutLicense) => "开源协议",
-        (BentoLocale::EnUs, CopyKey::AboutLicense) => "License",
-
-        (BentoLocale::ZhCn, CopyKey::AboutRepo) => "项目仓库",
-        (BentoLocale::EnUs, CopyKey::AboutRepo) => "Repository",
-
-        (BentoLocale::ZhCn, CopyKey::AboutUpdates) => "版本更新",
-        (BentoLocale::EnUs, CopyKey::AboutUpdates) => "Updates",
-
-        (BentoLocale::ZhCn, CopyKey::AboutCheckingBtn) => "正在检测…",
-        (BentoLocale::EnUs, CopyKey::AboutCheckingBtn) => "Checking…",
-
-        (BentoLocale::ZhCn, CopyKey::AboutCheckBtn) => "检测更新",
-        (BentoLocale::EnUs, CopyKey::AboutCheckBtn) => "Check for updates",
-
-        (BentoLocale::ZhCn, CopyKey::AboutIdle) => {
-            "点击“检测更新”，从 GitHub Releases 获取最新版本。"
-        }
-        (BentoLocale::EnUs, CopyKey::AboutIdle) => {
-            "Click \"Check for updates\" to fetch the latest GitHub Release."
-        }
-
-        (BentoLocale::ZhCn, CopyKey::AboutChecking) => "正在检查 GitHub Releases…",
-        (BentoLocale::EnUs, CopyKey::AboutChecking) => "Checking GitHub Releases…",
-
-        (BentoLocale::ZhCn, CopyKey::AboutNoRelease) => {
-            "暂未检测到已发布的正式 Release，可前往 GitHub Releases 查看。"
-        }
-        (BentoLocale::EnUs, CopyKey::AboutNoRelease) => {
-            "No published releases found yet. Visit GitHub Releases for details."
-        }
-
-        (BentoLocale::ZhCn, CopyKey::AboutDownloadBtn) => "前往 GitHub Release 下载",
-        (BentoLocale::EnUs, CopyKey::AboutDownloadBtn) => "Download on GitHub",
-
-        (BentoLocale::ZhCn, CopyKey::AboutReleasesLink) => "打开发布页 (GitHub Releases)",
-        (BentoLocale::EnUs, CopyKey::AboutReleasesLink) => "Open GitHub Releases",
-
-        (BentoLocale::ZhCn, CopyKey::AboutCloseBtn) => "关闭",
-        (BentoLocale::EnUs, CopyKey::AboutCloseBtn) => "Close",
-
-        (BentoLocale::ZhCn, CopyKey::ErrMissingTagName) => "发布信息里缺少 tag_name",
-        (BentoLocale::EnUs, CopyKey::ErrMissingTagName) => "Release metadata is missing tag_name",
     }
+}
+
+pub(crate) fn tr(locale: BentoLocale, key: CopyKey) -> &'static str {
+    lookup(locale, key.as_key())
 }
 
 pub(crate) fn theme_mode_label(locale: BentoLocale, mode: ThemeMode) -> &'static str {
-    match (locale, mode) {
-        (BentoLocale::ZhCn, ThemeMode::System) => "跟随系统",
-        (BentoLocale::EnUs, ThemeMode::System) => "System",
-        (BentoLocale::ZhCn, ThemeMode::Light) => "浅色模式",
-        (BentoLocale::EnUs, ThemeMode::Light) => "Light",
-        (BentoLocale::ZhCn, ThemeMode::Dark) => "深色模式",
-        (BentoLocale::EnUs, ThemeMode::Dark) => "Dark",
-    }
+    let key = match mode {
+        ThemeMode::System => "ThemeModeSystem",
+        ThemeMode::Light => "ThemeModeLight",
+        ThemeMode::Dark => "ThemeModeDark",
+    };
+    lookup(locale, key)
 }
 
 pub(crate) fn close_behavior_label(locale: BentoLocale, behavior: CloseBehavior) -> &'static str {
-    match (locale, behavior) {
-        (BentoLocale::ZhCn, CloseBehavior::Ask) => "每次询问",
-        (BentoLocale::EnUs, CloseBehavior::Ask) => "Ask every time",
-        (BentoLocale::ZhCn, CloseBehavior::Tray) => "最小化到托盘",
-        (BentoLocale::EnUs, CloseBehavior::Tray) => "Minimize to tray",
-        (BentoLocale::ZhCn, CloseBehavior::Exit) => "直接退出应用",
-        (BentoLocale::EnUs, CloseBehavior::Exit) => "Exit application",
-    }
+    let key = match behavior {
+        CloseBehavior::Ask => "CloseBehaviorAsk",
+        CloseBehavior::Tray => "CloseBehaviorTray",
+        CloseBehavior::Exit => "CloseBehaviorExit",
+    };
+    lookup(locale, key)
 }
 
 pub(crate) fn about_app(locale: BentoLocale, app_name: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("关于 {app_name}"),
-        BentoLocale::EnUs => format!("About {app_name}"),
-    }
+    format_template(locale, "AboutApp", &[("app_name", app_name)])
 }
 
 pub(crate) fn about_update_available(locale: BentoLocale, version: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("关于与更新（发现新版本 v{version}）"),
-        BentoLocale::EnUs => format!("About & updates (v{version} available)"),
-    }
+    format_template(locale, "AboutUpdateAvailable", &[("version", version)])
 }
 
 pub(crate) fn about_app_version(locale: BentoLocale, app_name: &str, version: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("关于 {app_name} v{version}"),
-        BentoLocale::EnUs => format!("About {app_name} v{version}"),
-    }
+    format_template(
+        locale,
+        "AboutAppVersion",
+        &[("app_name", app_name), ("version", version)],
+    )
 }
 
 pub(crate) fn close_dialog_title(locale: BentoLocale, app_name: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("关闭 {app_name}"),
-        BentoLocale::EnUs => format!("Close {app_name}"),
-    }
+    format_template(locale, "CloseDialogTitle", &[("app_name", app_name)])
 }
 
 pub(crate) fn close_dialog_exit_desc(locale: BentoLocale, app_name: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("完全关闭 {app_name} 主窗口及系统托盘"),
-        BentoLocale::EnUs => format!("Completely quit {app_name} and remove its tray icon"),
-    }
+    format_template(locale, "CloseDialogExitDesc", &[("app_name", app_name)])
 }
 
 pub(crate) fn autostart_error(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("设置开机自启失败：{err}"),
-        BentoLocale::EnUs => format!("Failed to set launch at login: {err}"),
-    }
+    let err_s = err.to_string();
+    format_template(locale, "AutostartError", &[("err", &err_s)])
 }
 
 pub(crate) fn remove_tag(locale: BentoLocale, tag: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("移除标签 {tag}"),
-        BentoLocale::EnUs => format!("Remove tag {tag}"),
-    }
+    format_template(locale, "RemoveTag", &[("tag", tag)])
 }
 
 pub(crate) fn hotkey_registered(locale: BentoLocale, label: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("已启用 ({label})"),
-        BentoLocale::EnUs => format!("Active ({label})"),
-    }
+    format_template(locale, "HotkeyRegistered", &[("label", label)])
 }
 
 pub(crate) fn hotkey_conflict(locale: BentoLocale, label: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("热键冲突 ({label})"),
-        BentoLocale::EnUs => format!("Conflict ({label})"),
-    }
+    format_template(locale, "HotkeyConflict", &[("label", label)])
 }
 
 pub(crate) fn hotkey_conflict_hint(locale: BentoLocale, label: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("{label} 已被其他程序占用，请更换快捷键"),
-        BentoLocale::EnUs => {
-            format!("{label} is already in use by another app. Choose another shortcut.")
-        }
-    }
+    format_template(locale, "HotkeyConflictHint", &[("label", label)])
 }
 
 pub(crate) fn about_up_to_date(locale: BentoLocale, latest: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("当前已是最新版本（v{latest}）"),
-        BentoLocale::EnUs => format!("Up to date (v{latest})"),
-    }
+    format_template(locale, "AboutUpToDate", &[("latest", latest)])
 }
 
 pub(crate) fn about_available(
@@ -374,56 +361,43 @@ pub(crate) fn about_available(
     version: &str,
     published_date: Option<&str>,
 ) -> String {
-    match (locale, published_date) {
-        (BentoLocale::ZhCn, Some(date)) => format!("发现新版本 v{version}（发布于 {date}）"),
-        (BentoLocale::ZhCn, None) => format!("发现新版本 v{version}"),
-        (BentoLocale::EnUs, Some(date)) => {
-            format!("Update available: v{version} (published {date})")
-        }
-        (BentoLocale::EnUs, None) => format!("Update available: v{version}"),
+    match published_date {
+        Some(date) => format_template(
+            locale,
+            "AboutAvailableWithDate",
+            &[("version", version), ("date", date)],
+        ),
+        None => format_template(locale, "AboutAvailable", &[("version", version)]),
     }
 }
 
 pub(crate) fn about_check_error(locale: BentoLocale, err: &str) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("检测失败：{err}"),
-        BentoLocale::EnUs => format!("Check failed: {err}"),
-    }
+    format_template(locale, "AboutCheckError", &[("err", err)])
 }
 
 pub(crate) fn err_parse_release(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("解析发布信息失败：{err}"),
-        BentoLocale::EnUs => format!("Failed to parse release metadata: {err}"),
-    }
+    let err_s = err.to_string();
+    format_template(locale, "ErrParseRelease", &[("err", &err_s)])
 }
 
 pub(crate) fn err_github_http(locale: BentoLocale, status: u16) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("GitHub 返回 HTTP {status}"),
-        BentoLocale::EnUs => format!("GitHub returned HTTP {status}"),
-    }
+    let s = status.to_string();
+    format_template(locale, "ErrGithubHttp", &[("status", &s)])
 }
 
 pub(crate) fn err_invalid_proxy(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("代理地址无效：{err}"),
-        BentoLocale::EnUs => format!("Invalid proxy URL: {err}"),
-    }
+    let err_s = err.to_string();
+    format_template(locale, "ErrInvalidProxy", &[("err", &err_s)])
 }
 
 pub(crate) fn err_read_response(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("读取响应失败：{err}"),
-        BentoLocale::EnUs => format!("Failed to read response: {err}"),
-    }
+    let err_s = err.to_string();
+    format_template(locale, "ErrReadResponse", &[("err", &err_s)])
 }
 
 pub(crate) fn err_check_request(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
-    match locale {
-        BentoLocale::ZhCn => format!("检查更新请求失败：{err}"),
-        BentoLocale::EnUs => format!("Update check request failed: {err}"),
-    }
+    let err_s = err.to_string();
+    format_template(locale, "ErrCheckRequest", &[("err", &err_s)])
 }
 
 #[cfg(test)]
@@ -441,5 +415,15 @@ mod tests {
         assert_eq!(BentoLocale::ZhCn.as_code(), "zh-CN");
         assert_eq!(BentoLocale::EnUs.as_code(), "en-US");
         assert_eq!(bento_locale_untracked(), BentoLocale::ZhCn);
+    }
+
+    #[test]
+    fn locale_json_files_have_identical_non_empty_keys() {
+        BENTO_LOCALES.assert_valid("Bento");
+        assert_eq!(tr(BentoLocale::ZhCn, CopyKey::About), "关于");
+        assert_eq!(tr(BentoLocale::EnUs, CopyKey::About), "About");
+        assert_eq!(about_app(BentoLocale::ZhCn, "Bento"), "关于 Bento");
+        assert_eq!(about_app(BentoLocale::EnUs, "Bento"), "About Bento");
+        assert_eq!(err_github_http(BentoLocale::EnUs, 404), "GitHub returned HTTP 404");
     }
 }

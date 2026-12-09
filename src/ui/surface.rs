@@ -294,3 +294,71 @@ pub fn confirm_dialog(
         ),
     )
 }
+
+/// Semantic skeleton placeholder block with fixed dimensions and corner radius.
+pub fn skeleton_block(w: f32, h: f32, r: f32) -> View {
+    view()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(r))
+        .bg(move || theme().muted)
+}
+
+/// Semantic single-line text skeleton placeholder bar.
+pub fn skeleton_bar(w: f32, h: f32) -> View {
+    view()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px((h * 0.5).clamp(3.0, 6.0)))
+        .bg(move || theme().muted)
+}
+
+/// Shared loading / error-with-retry / ready body wrapper for async screens.
+pub fn async_state_shell<FReady, EReady>(
+    is_loading_empty: impl Fn() -> bool + Copy + 'static,
+    error_when_empty: impl Fn() -> Option<String> + Copy + 'static,
+    on_retry: impl Fn() + Copy + 'static,
+    ready: FReady,
+) -> impl IntoElement
+where
+    FReady: Fn() -> EReady + 'static,
+    EReady: IntoElement + 'static,
+{
+    let ready = std::rc::Rc::new(ready);
+    when(is_loading_empty, || {
+        view()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .child(
+                text(move || i18n::tr(bento_locale(), CopyKey::Loading))
+                    .text_sm()
+                    .text_color(move || theme().muted_foreground),
+            )
+    })
+    .otherwise(move || {
+        let ready_inner = std::rc::Rc::clone(&ready);
+        when(
+            move || error_when_empty().is_some(),
+            move || {
+                view()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .px_6()
+                    .child(
+                        text(move || error_when_empty().unwrap_or_default())
+                            .text_sm()
+                            .text_color(move || theme().destructive),
+                    )
+                    .child(action(
+                        ButtonKind::Primary,
+                        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::Retry)),
+                        on_retry,
+                    ))
+            },
+        )
+        .otherwise(move || (ready_inner)().into_element())
+    })
+}

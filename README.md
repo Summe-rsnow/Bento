@@ -40,13 +40,13 @@
 
 | 模块 | 职责 |
 |---|---|
-| `ui` | 100% 语义化 `theme()` 组件层（按钮、表单、滑块、导航/移动端底栏、菜单、气泡、弹窗、进度条与焦点环），零硬编码色值 |
-| `ui::icons` | 统一 24×24 `currentColor` 矢量图标库、`brand_mark_svg` 多色品牌标渲染与托盘 PNG Data URI 辅助 |
+| `ui` | 100% 语义化 `theme()` 组件层（按钮、表单、滑块、导航/移动端底栏、菜单、气泡、弹窗、进度条、骨架屏、异步四态壳与焦点环），零硬编码色值 |
+| `ui::icons` | `build.rs` 自动扫描 `assets/icons/*.svg` 的统一 24×24 矢量图标库（支持 `by_name` / `svg_icon_by_name` 按名消费）、`brand_mark_svg` 与 `CachedTrayIcon` |
 | `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与文件管理器定位 |
 | `theme_accent` | 动态主题色派生引擎（6 套预设 + 自定义 `#RRGGBB`），自动生成明暗全套背景/卡片/侧边栏/边框/强调色语义 Token |
 | `notifications` | 跨平台系统通知与静默限流进度通知、应用角标封装 |
 | `system_status` | 跨平台本地时间（`HH:MM`）与电池电量/充电状态读取（Windows / macOS / Linux / Android） |
-| `i18n` | 内置简体中文 / English 实时双语切换，覆盖共享标题栏、弹窗与托盘文案 |
+| `i18n` | 资源化 `assets/locales/*.json` 简体中文 / English 实时双语切换与可复用 `LocaleCatalog` 加载器 |
 | `autostart` | 跨平台开机自启（Windows 注册表 / macOS LaunchAgents / Linux XDG），默认支持 `--silent` 静默驻留托盘 |
 | `hotkey` | 全局快捷键校验、异步注册/防竞态绑定与主窗口显隐切换 |
 | `drag_list` | 垂直卡片列表拖拽排序控制器与动画插值（自动遵循 `reduce_motion`） |

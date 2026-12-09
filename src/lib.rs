@@ -15,7 +15,9 @@ pub mod ui;
 pub mod updater;
 
 pub use autostart::{has_silent_launch_arg, is_silent_launch, AutoStartConfig, AUTOSTART_SILENT_ARG};
-pub use i18n::{bento_locale, bento_locale_untracked, set_bento_locale, BentoLocale};
+pub use i18n::{
+    bento_locale, bento_locale_untracked, set_bento_locale, BentoLocale, LocaleCatalog,
+};
 pub use updater::AppMeta;
 
 /// The standard Bento Light/Dark semantic theme definition (`theme.json`).

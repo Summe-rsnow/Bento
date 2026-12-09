@@ -19,7 +19,9 @@ pub use button::{
     segmented_text_group, segmented_text_item, ButtonKind, IconKind,
 };
 pub use hotkey::{hotkey_badge, hotkey_editor, hotkey_editor_with_presets, DEFAULT_HOTKEY_PRESETS};
-pub use icons::{bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon};
+pub use icons::{
+    bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon, svg_icon_by_name, CachedTrayIcon,
+};
 pub use input::{
     checkbox, checkbox_labeled, radio_option, radio_option_labeled, search_input,
     search_input_reactive, search_input_with_submit, slider, tag_input, text_field,
@@ -34,9 +36,9 @@ pub use nav::{bottom_nav_item, filter_chip, sidebar_nav_item, sidebar_nav_item_r
 pub use progress::progress_bar;
 pub use sheet::{action_sheet, ActionSheetItem, ActionSheetTone};
 pub use surface::{
-    card, confirm_dialog, divider, empty_state, form_field, interactive_card_border, meta_row,
-    modal_dialog, notice_toast, progress_modal_dialog, section_header, status_badge,
-    toolbar_separator,
+    async_state_shell, card, confirm_dialog, divider, empty_state, form_field,
+    interactive_card_border, meta_row, modal_dialog, notice_toast, progress_modal_dialog,
+    section_header, skeleton_bar, skeleton_block, status_badge, toolbar_separator,
 };
 
 use nsh_base::theme;
