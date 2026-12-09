@@ -87,6 +87,8 @@ pub enum UpdateStatus {
     Error(String),
 }
 
+nsh_core::static_reactive!(UpdateStatus: UpdateStatus);
+
 impl From<Result<UpdateCheckResult, String>> for UpdateStatus {
     fn from(result: Result<UpdateCheckResult, String>) -> Self {
         match result {
@@ -231,7 +233,7 @@ fn parse_github_release_localized(
         .get("html_url")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+        .filter(|s| s.starts_with("https://"))
         .unwrap_or(fallback_releases_url)
         .to_owned();
     let published_date = root
@@ -328,6 +330,44 @@ pub async fn check_latest_release(
             .await
             .map_err(|e| e.to_string())??;
     evaluate_release_response_localized(meta.version, status, &body, &releases_url, locale)
+}
+
+/// Deduplicates the [`UpdateStatus::Checking`] guard + async [`check_latest_release`]
+/// lifecycle across apps using custom status getters and setters.
+///
+/// Returns `true` if a check was started, or `false` if one is already in flight.
+pub fn run_update_check(
+    meta: AppMeta,
+    proxy_url: Option<String>,
+    is_checking: impl FnOnce() -> bool,
+    set_status: impl Fn(UpdateStatus) + 'static,
+) -> bool {
+    if is_checking() {
+        return false;
+    }
+    set_status(UpdateStatus::Checking);
+    spawn(async move {
+        let result = check_latest_release(meta, proxy_url).await;
+        set_status(UpdateStatus::from(result));
+    });
+    true
+}
+
+/// Convenience wrapper around [`run_update_check`] for apps storing [`UpdateStatus`]
+/// directly in a `Signal<UpdateStatus>`.
+///
+/// Returns `true` if a check was started, or `false` if one is already in flight.
+pub fn trigger_update_check(
+    status: Signal<UpdateStatus>,
+    meta: AppMeta,
+    proxy_url: Option<String>,
+) -> bool {
+    run_update_check(
+        meta,
+        proxy_url,
+        move || matches!(status.get_untracked(), UpdateStatus::Checking),
+        move |next| status.set(next),
+    )
 }
 
 fn fetch_release_blocking(
@@ -680,5 +720,13 @@ mod tests {
             UpdateCheckResult::NoRelease
         );
         assert!(evaluate_release_response("1.1.0", 500, "{}", fallback).is_err());
+
+        // Plaintext http:// html_url must be rejected in favor of the HTTPS fallback.
+        let http_downgrade = r###"{
+            "tag_name": "v1.3.0",
+            "html_url": "http://evil.example.com/release"
+        }"###;
+        let downgraded = parse_github_release(http_downgrade, fallback).expect("fallback release");
+        assert_eq!(downgraded.html_url, fallback);
     }
 }

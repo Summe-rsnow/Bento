@@ -9,6 +9,7 @@ pub mod input;
 pub mod menu;
 pub mod nav;
 pub mod progress;
+pub mod settings;
 pub mod sheet;
 pub mod surface;
 
@@ -34,6 +35,10 @@ pub use menu::{
 };
 pub use nav::{bottom_nav_item, filter_chip, sidebar_nav_item, sidebar_nav_item_reactive};
 pub use progress::progress_bar;
+pub use settings::{
+    accent_color_picker, close_behavior_radio_group, close_behavior_selector,
+    section_title_with_icon, setting_row,
+};
 pub use sheet::{action_sheet, ActionSheetItem, ActionSheetTone};
 pub use surface::{
     async_state_shell, card, confirm_dialog, divider, empty_state, form_field,

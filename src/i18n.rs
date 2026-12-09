@@ -234,6 +234,15 @@ pub(crate) enum CopyKey {
     AboutReleasesLink,
     AboutCloseBtn,
     ErrMissingTagName,
+
+    // Settings controls
+    AccentDefault,
+    AccentCustomPlaceholder,
+    AccentApply,
+    AccentInvalidHex,
+    CloseBehaviorAskDesc,
+    CloseBehaviorTrayDesc,
+    CloseBehaviorExitDesc,
 }
 
 impl CopyKey {
@@ -281,6 +290,13 @@ impl CopyKey {
             Self::AboutReleasesLink => "AboutReleasesLink",
             Self::AboutCloseBtn => "AboutCloseBtn",
             Self::ErrMissingTagName => "ErrMissingTagName",
+            Self::AccentDefault => "AccentDefault",
+            Self::AccentCustomPlaceholder => "AccentCustomPlaceholder",
+            Self::AccentApply => "AccentApply",
+            Self::AccentInvalidHex => "AccentInvalidHex",
+            Self::CloseBehaviorAskDesc => "CloseBehaviorAskDesc",
+            Self::CloseBehaviorTrayDesc => "CloseBehaviorTrayDesc",
+            Self::CloseBehaviorExitDesc => "CloseBehaviorExitDesc",
         }
     }
 }

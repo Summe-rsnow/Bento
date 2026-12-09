@@ -203,6 +203,70 @@ pub fn format_filetime_local(ft: i64) -> Option<String> {
     }
 }
 
+/// Sanitizes an untrusted string into a single cross-platform (Windows & Unix) safe
+/// filename segment, returning `"untitled"` if nothing remains.
+///
+/// Replaces Windows/Unix reserved and control characters (`< > : " / \ | ? *` and
+/// control chars) with `'_'`, trims leading/trailing whitespace and dots, and prefixes
+/// Windows reserved DOS device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
+/// `LPT1`–`LPT9`) with `'_'`.
+pub fn sanitize_filename_segment(name: &str) -> String {
+    sanitize_filename_segment_or(name, "untitled")
+}
+
+/// Variant of [`sanitize_filename_segment`] accepting a custom non-empty `fallback`
+/// (e.g. `"page"`).
+pub fn sanitize_filename_segment_or(name: &str, fallback: &str) -> String {
+    let pre_trimmed = name.trim_matches(|c: char| c.is_whitespace() || c == '.');
+    let cleaned: String = pre_trimmed
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c: char| c.is_whitespace() || c == '.');
+    if trimmed.is_empty() {
+        return fallback.to_owned();
+    }
+    let stem = trimmed.split('.').next().unwrap_or(trimmed);
+    if is_windows_reserved_device_name(stem) {
+        format!("_{trimmed}")
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn is_windows_reserved_device_name(stem: &str) -> bool {
+    let upper = stem.trim().to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,5 +357,22 @@ mod tests {
         assert!(formatted[8..10].chars().all(|c| c.is_ascii_digit()));
         assert!(formatted[11..13].chars().all(|c| c.is_ascii_digit()));
         assert!(formatted[14..16].chars().all(|c| c.is_ascii_digit()));
+    }
+
+    #[test]
+    fn sanitizes_filename_segments_cross_platform() {
+        assert_eq!(sanitize_filename_segment("Chapter 01"), "Chapter 01");
+        assert_eq!(sanitize_filename_segment("漫画 第01话 (2026)"), "漫画 第01话 (2026)");
+        assert_eq!(sanitize_filename_segment(r#"a<b>c:d"e/f\g|h?i*j"#), "a_b_c_d_e_f_g_h_i_j");
+        assert_eq!(sanitize_filename_segment("foo\0bar\nbaz\t"), "foo_bar_baz");
+        assert_eq!(sanitize_filename_segment("  ..hello.world..  "), "hello.world");
+        assert_eq!(sanitize_filename_segment(""), "untitled");
+        assert_eq!(sanitize_filename_segment("   ...   "), "untitled");
+        assert_eq!(sanitize_filename_segment_or("...", "page"), "page");
+        assert_eq!(sanitize_filename_segment("CON"), "_CON");
+        assert_eq!(sanitize_filename_segment("nul.txt"), "_nul.txt");
+        assert_eq!(sanitize_filename_segment("COM3"), "_COM3");
+        assert_eq!(sanitize_filename_segment("lpt9.json"), "_lpt9.json");
+        assert_eq!(sanitize_filename_segment("console"), "console");
     }
 }

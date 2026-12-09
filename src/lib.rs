@@ -10,11 +10,13 @@ pub mod notifications;
 pub mod responsive;
 pub mod shell;
 pub mod system_status;
+pub mod testing;
 pub mod theme_accent;
 pub mod ui;
 pub mod updater;
 
 pub use autostart::{has_silent_launch_arg, is_silent_launch, AutoStartConfig, AUTOSTART_SILENT_ARG};
+pub use format::sanitize_filename_segment;
 pub use i18n::{
     bento_locale, bento_locale_untracked, set_bento_locale, BentoLocale, LocaleCatalog,
 };

@@ -65,5 +65,12 @@
   "ErrGithubHttp": "GitHub 返回 HTTP {status}",
   "ErrInvalidProxy": "代理地址无效：{err}",
   "ErrReadResponse": "读取响应失败：{err}",
-  "ErrCheckRequest": "检查更新请求失败：{err}"
+  "ErrCheckRequest": "检查更新请求失败：{err}",
+  "AccentDefault": "默认",
+  "AccentCustomPlaceholder": "自定义 Hex 颜色，如 #16803c",
+  "AccentApply": "应用",
+  "AccentInvalidHex": "请输入有效的 6 位 Hex 颜色（如 #16803c）",
+  "CloseBehaviorAskDesc": "关闭窗口时弹出确认框，选择最小化到托盘或退出",
+  "CloseBehaviorTrayDesc": "隐藏主窗口并驻留系统托盘，可随时从托盘恢复",
+  "CloseBehaviorExitDesc": "直接退出应用主窗口与系统托盘"
 }

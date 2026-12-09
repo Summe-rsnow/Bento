@@ -65,5 +65,12 @@
   "ErrGithubHttp": "GitHub returned HTTP {status}",
   "ErrInvalidProxy": "Invalid proxy URL: {err}",
   "ErrReadResponse": "Failed to read response: {err}",
-  "ErrCheckRequest": "Update check request failed: {err}"
+  "ErrCheckRequest": "Update check request failed: {err}",
+  "AccentDefault": "Default",
+  "AccentCustomPlaceholder": "Custom hex color, e.g. #16803c",
+  "AccentApply": "Apply",
+  "AccentInvalidHex": "Please enter a valid 6-digit hex color (e.g. #16803c)",
+  "CloseBehaviorAskDesc": "Prompt each time to choose between minimizing to tray or exiting",
+  "CloseBehaviorTrayDesc": "Hide the window to the system tray and restore anytime",
+  "CloseBehaviorExitDesc": "Exit the application and close its system tray icon"
 }

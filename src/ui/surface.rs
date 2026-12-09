@@ -132,6 +132,26 @@ pub fn notice_toast(
         })
 }
 
+fn modal_card_frame(max_width: f32, content: impl IntoElement) -> View {
+    let mut card_view = view()
+        .w_full()
+        .max_w(px(max_width))
+        .mx_4()
+        .gap_4()
+        .p_6()
+        .rounded(radius)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().card)
+        .shadow_lg()
+        .child(content);
+    if !reduce_motion() {
+        let enter = motion().entering(MotionPreset::FadeInUp);
+        card_view = card_view.bind_motion(&enter);
+    }
+    card_view
+}
+
 /// Shared modal dialog frame: theme scrim backdrop + centered card with
 /// consistent border, radius, elevation, Escape/backdrop cancel, and FadeInUp motion.
 pub fn modal_dialog(
@@ -139,53 +159,23 @@ pub fn modal_dialog(
     on_cancel: impl Fn() + 'static,
     content: impl IntoElement,
 ) -> impl IntoElement {
-    let enter = motion().entering(MotionPreset::FadeInUp);
-    let card_view = view()
-        .bind_motion(&enter)
-        .w_full()
-        .max_w(px(max_width))
-        .mx_4()
-        .gap_4()
-        .p_6()
-        .rounded(radius)
-        .border_1()
-        .border_color(move || theme().border)
-        .bg(move || theme().card)
-        .shadow_lg()
-        .child(content);
-
     dialog()
         .on_cancel(on_cancel)
         .flex_1()
         .items_center()
         .justify_center()
         .bg(move || color("scrim"))
-        .child(card_view)
+        .child(modal_card_frame(max_width, content))
 }
 
 /// Non-dismissible modal dialog frame for in-flight progress (e.g. batch import).
 pub fn progress_modal_dialog(max_width: f32, content: impl IntoElement) -> impl IntoElement {
-    let enter = motion().entering(MotionPreset::FadeInUp);
-    let card_view = view()
-        .bind_motion(&enter)
-        .w_full()
-        .max_w(px(max_width))
-        .mx_4()
-        .gap_4()
-        .p_6()
-        .rounded(radius)
-        .border_1()
-        .border_color(move || theme().border)
-        .bg(move || theme().card)
-        .shadow_lg()
-        .child(content);
-
     dialog()
         .flex_1()
         .items_center()
         .justify_center()
         .bg(move || color("scrim"))
-        .child(card_view)
+        .child(modal_card_frame(max_width, content))
 }
 
 /// A two-column metadata row with a fixed muted label on the left and a value element on the right.

@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use nsh_base::{button as base_button, theme};
+use nsh_base::{button as base_button, dialog, theme};
 use nsh_core::prelude::*;
 
 use crate::i18n::{self, bento_locale, CopyKey};
@@ -64,7 +64,7 @@ pub fn action_sheet(
     let pad_b = insets.bottom + 14.0;
     let title_str: SharedString = title.into();
 
-    let enter = motion().entering(MotionPreset::FadeInUp);
+    let on_dialog_cancel = on_close.clone();
     let on_scrim = on_close.clone();
     let on_cancel = on_close.clone();
 
@@ -114,6 +114,7 @@ pub fn action_sheet(
         rows = rows.child(row);
     }
 
+    let dialog_label = (!title_str.is_empty()).then(|| title_str.clone());
     let mut header = view().w_full().px_2().pb_1().gap_0p5();
     if !title_str.is_empty() {
         header = header.child(
@@ -134,8 +135,7 @@ pub fn action_sheet(
         );
     }
 
-    let sheet_card = view()
-        .bind_motion(&enter)
+    let mut sheet_card = view()
         .w_full()
         .max_w(px(520.0))
         .rounded_t(px(22.0))
@@ -175,6 +175,8 @@ pub fn action_sheet(
                 .bg(move || theme().muted)
                 .hover(|s| s.bg(move || theme().accent))
                 .active(|s| s.opacity(0.85))
+                .transition_colors()
+                .duration(move || if reduce_motion() { 0.0 } else { MOTION_FAST_MS })
                 .focus_visible(focus_ring)
                 .child(
                     text(move || i18n::tr(bento_locale(), CopyKey::Cancel))
@@ -183,13 +185,20 @@ pub fn action_sheet(
                         .text_color(move || theme().foreground),
                 ),
         );
+    if !reduce_motion() {
+        let enter = motion().entering(MotionPreset::FadeInUp);
+        sheet_card = sheet_card.bind_motion(&enter);
+    }
 
-    view()
-        .absolute()
-        .inset_0()
-        .z_index(50)
+    let mut modal = dialog()
+        .on_cancel(on_dialog_cancel)
+        .flex_1()
         .justify_end()
-        .items_center()
+        .items_center();
+    if let Some(label) = dialog_label {
+        modal = modal.label(label);
+    }
+    modal
         .child(
             view()
                 .absolute()

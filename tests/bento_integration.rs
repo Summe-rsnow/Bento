@@ -1,30 +1,37 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bento::hotkey::{
     bind_global_hotkey, toggle_window_visibility, HotkeyBinding, HotkeyStatus,
 };
+use bento::notifications::{dismiss_notification, notify, notify_progress, set_app_badge};
 use bento::shell::{
-    autostart_enabled, autostart_tray_item, bento_locale, bind_close_handler,
+    about_icon_button, autostart_enabled, autostart_tray_item, bento_locale, bind_close_handler,
     clear_window_progress, close_behavior_submenu, confirm_close_dialog, desktop_window,
     desktop_window_with_options, init_autostart_for_test, is_window_fullscreen, on_app_quit,
     refresh_autostart, register_quit_cleanup, remember_window_placement_with_key,
     restore_and_focus_window, save_window_placement, set_autostart_enabled, set_bento_locale,
     set_silent_launch_for_test, set_window_fullscreen, set_window_progress,
     title_bar_autostart_toggle, title_bar_brand_clickable, title_bar_right_with_theme,
-    title_bar_shell, toggle_window_fullscreen, about_icon_button, BentoLocale, CloseBehavior,
-    DesktopWindowOptions, NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
+    title_bar_shell, toggle_window_fullscreen, BentoLocale, CloseBehavior, DesktopWindowOptions,
+    NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
 };
+use bento::testing::MemoryStorage;
+use bento::theme_accent::apply_accent_theme;
 use bento::ui::{
-    action_busy, hotkey_badge, hotkey_editor, icon_action_spinning_with_tip, icons, notice_toast,
-    search_input_reactive, segmented_text_group, segmented_text_item, sidebar_nav_item_reactive,
-    styled_context_menu, styled_menu, styled_menu_item, styled_menu_item_checked,
-    styled_menu_separator, styled_popover, svg_icon, tag_input, ButtonKind, IconKind,
+    accent_color_picker, action_busy, action_sheet, async_state_shell, bottom_nav_item,
+    close_behavior_radio_group, close_behavior_selector, confirm_dialog, form_field, hotkey_badge,
+    hotkey_editor, icon_action_spinning_with_tip, icons, modal_dialog, notice_toast,
+    progress_modal_dialog, search_input_reactive, search_input_with_submit,
+    section_title_with_icon, segmented_text_group, segmented_text_item, setting_row,
+    sidebar_nav_item_reactive, skeleton_bar, skeleton_block, slider, styled_context_menu,
+    styled_menu, styled_menu_item, styled_menu_item_checked, styled_menu_separator, styled_popover,
+    svg_icon, tag_input, text_field, ActionSheetItem, ActionSheetTone, ButtonKind, IconKind,
 };
-use bento::updater::{about_dialog_with_tagline, UpdateStatus};
+use bento::updater::{about_dialog_with_tagline, run_update_check, trigger_update_check, UpdateStatus};
 use bento::{AppMeta, DEFAULT_THEME_JSON};
 use nsh_base::theme;
 use nsh_core::desktop::{
@@ -35,52 +42,10 @@ use nsh_core::element::desktop::{current_window, set_tray, tray};
 use nsh_core::element::{Environment, Root};
 use nsh_core::platform::{Idiom, Os};
 use nsh_core::prelude::*;
-use nsh_core::storage::{StorageBackend, StorageChange};
 use nsh_core::{
     ApproxTextEngine, Command, Core, EventKind, EventPayload, MountBatch, MountItem, NodeId,
-    PayloadValue, PressEvent, ROOT_ID,
+    PayloadValue, PressEvent, ViewKind, ROOT_ID,
 };
-
-#[derive(Default)]
-struct MemoryBackend {
-    entries: Mutex<BTreeMap<String, String>>,
-}
-
-impl MemoryBackend {
-    fn seeded(pairs: impl IntoIterator<Item = (&'static str, String)>) -> Arc<Self> {
-        let map = pairs
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v))
-            .collect();
-        Arc::new(Self {
-            entries: Mutex::new(map),
-        })
-    }
-
-    fn get(&self, key: &str) -> Option<String> {
-        self.entries.lock().unwrap().get(key).cloned()
-    }
-}
-
-impl StorageBackend for MemoryBackend {
-    fn load(&self) -> Result<BTreeMap<String, String>, String> {
-        Ok(self.entries.lock().unwrap().clone())
-    }
-
-    fn write(&self, change: StorageChange) -> Result<(), String> {
-        let mut entries = self.entries.lock().unwrap();
-        match change {
-            StorageChange::Set(k, v) => {
-                entries.insert(k, v);
-            }
-            StorageChange::Remove(k) => {
-                entries.remove(&k);
-            }
-            StorageChange::Clear => entries.clear(),
-        }
-        Ok(())
-    }
-}
 
 fn make_placement(x: f32, y: f32, w: f32, h: f32) -> WindowPlacement {
     WindowPlacement::new(
@@ -106,7 +71,7 @@ fn desktop_env(state: Option<WindowState>) -> Environment {
     env
 }
 
-fn setup_core(storage: Arc<MemoryBackend>, env: Environment) -> Core<ApproxTextEngine> {
+fn setup_core(storage: Arc<MemoryStorage>, env: Environment) -> Core<ApproxTextEngine> {
     let mut core = Core::new(ApproxTextEngine, size(px(960.0), px(640.0)));
     core.set_components(nsh_base::registry());
     if let Some(tokens) = core.theme_tokens().of(DEFAULT_THEME_JSON) {
@@ -186,7 +151,7 @@ fn window_placement_restores_debounces_ignores_minimized_and_flushes_on_quit() {
     let saved = make_placement(120.0, 90.0, 1024.0, 700.0);
     let saved_json = serde_json::to_string(&saved).unwrap();
     let key = "test.window.placement.v1";
-    let storage = MemoryBackend::seeded([(key, saved_json.clone())]);
+    let storage = MemoryStorage::seeded([(key, saved_json.clone())]);
 
     let mut core = setup_core(storage.clone(), desktop_env(None));
 
@@ -294,7 +259,7 @@ fn window_placement_restores_debounces_ignores_minimized_and_flushes_on_quit() {
 
 #[test]
 fn bind_close_handler_flushes_placement_before_tray_hide_reopens_and_filters_invalid() {
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let initial = make_placement(50.0, 60.0, 900.0, 600.0);
     let mut core = setup_core(storage.clone(), desktop_env(None));
 
@@ -458,7 +423,7 @@ fn bind_global_hotkey_validates_registers_handles_stale_generations_and_triggers
         ]);
     });
 
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -590,7 +555,7 @@ fn bind_global_hotkey_validates_registers_handles_stale_generations_and_triggers
 
 #[test]
 fn toggle_window_visibility_respects_focus_visibility_and_minimized_state() {
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage.clone(), desktop_env(None));
 
     #[component]
@@ -664,7 +629,7 @@ fn toggle_window_visibility_respects_focus_visibility_and_minimized_state() {
 
 #[test]
 fn window_progress_sets_clamps_and_clears_progress_attributes() {
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -715,7 +680,7 @@ fn window_progress_sets_clamps_and_clears_progress_attributes() {
 
 #[test]
 fn busy_actions_expose_accessibility_busy_and_disabled_state() {
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -813,7 +778,7 @@ fn ui_controls_render_title_bar_hotkey_badge_and_editor_across_statuses() {
         ]);
     });
 
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -911,7 +876,7 @@ fn autostart_controller_test_mode_toggles_state_and_emits_notices_without_os_mut
     }
     STATE_LOG.with(|log| log.borrow_mut().clear());
 
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -973,7 +938,7 @@ fn autostart_controller_test_mode_toggles_state_and_emits_notices_without_os_mut
 
 #[test]
 fn window_fullscreen_helpers_report_state_and_emit_set_mode_requests() {
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -1096,7 +1061,7 @@ fn ui_v130_controls_and_icons_render_and_update_reactively() {
         }
     }
 
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -1239,7 +1204,7 @@ fn ui_v130_controls_and_icons_render_and_update_reactively() {
     let mut text_ids = BTreeMap::new();
     let full_batch = {
         // Re-mount cleanly to capture the full tree hierarchy for button/input targeting.
-        let mut core2 = setup_core(Arc::new(MemoryBackend::default()), desktop_env(None));
+        let mut core2 = setup_core(MemoryStorage::new(), desktop_env(None));
         core2.mount_root(&Root::of::<V130ControlsApp>());
         let init_batch = core2.commit().unwrap();
         for item in &init_batch.items {
@@ -1390,7 +1355,7 @@ fn v140_icons_render_and_quit_cleanup_hooks_fire_on_quit() {
         assert!(svg_src.contains(r#"stroke-linejoin="round""#), "{name}");
     }
 
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -1438,7 +1403,7 @@ fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
     let saved = make_placement(100.0, 80.0, 1024.0, 680.0);
     let saved_json = serde_json::to_string(&saved).unwrap();
     let key = "silent.window.placement.v1";
-    let storage = MemoryBackend::seeded([(key, saved_json.clone())]);
+    let storage = MemoryStorage::seeded([(key, saved_json.clone())]);
 
     let mut core = setup_core(storage.clone(), desktop_env(None));
 
@@ -1502,7 +1467,7 @@ fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
     );
 
     // Tray click restore_and_focus_window also restores, shows, and focuses.
-    let mut core_tray = setup_core(Arc::new(MemoryBackend::default()), desktop_env(None));
+    let mut core_tray = setup_core(MemoryStorage::new(), desktop_env(None));
     core_tray.mount_root(&Root::of::<SilentLaunchApp>());
     let init_batch = core_tray.commit().unwrap();
     let tray_win_id = open_window_id(&init_batch, "main");
@@ -1535,7 +1500,7 @@ fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
         )
     }
 
-    let mut core_visible = setup_core(Arc::new(MemoryBackend::default()), desktop_env(None));
+    let mut core_visible = setup_core(MemoryStorage::new(), desktop_env(None));
     core_visible.mount_root(&Root::of::<ExplicitVisibleApp>());
     let visible_batch = core_visible.commit().unwrap();
     let visible_win_id = open_window_id(&visible_batch, "main");
@@ -1562,7 +1527,7 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
         brand_mark: dummy_mark,
     };
 
-    let storage = Arc::new(MemoryBackend::default());
+    let storage = MemoryStorage::new();
     let mut core = setup_core(storage, desktop_env(None));
 
     #[component]
@@ -1821,4 +1786,595 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
     let zh_batch = press_node(&mut core, set_zh_btn);
     assert!(texts_of(&zh_batch).iter().any(|t| t == "当前版本"));
     assert!(tray_labels_of(&zh_batch).iter().any(|l| l == "点击关闭按钮时"));
+}
+
+fn find_modal_id(batch: &MountBatch) -> NodeId {
+    batch
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::Create {
+                id,
+                kind: ViewKind::Modal,
+            } => Some(*id),
+            _ => None,
+        })
+        .expect("expected Modal node in mount batch")
+}
+
+fn find_a11y_label(batch: &MountBatch, expected: &str) -> NodeId {
+    batch
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::ViewProps { id, props }
+                if props.accessibility.label.as_deref() == Some(expected) =>
+            {
+                Some(*id)
+            }
+            MountItem::AccessibilityLabel {
+                id,
+                label: Some(label),
+            } if label.as_ref() == expected => Some(*id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing node with accessibility_label `{expected}`"))
+}
+
+fn parent_map(batch: &MountBatch) -> BTreeMap<NodeId, NodeId> {
+    let mut parents = BTreeMap::new();
+    for item in &batch.items {
+        if let MountItem::Insert { parent, child, .. } = item {
+            parents.insert(*child, *parent);
+        }
+    }
+    parents
+}
+
+fn text_node_id(batch: &MountBatch, needle: &str) -> NodeId {
+    batch
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::Text { id, text, .. } if text.text == needle => Some(*id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing text node `{needle}`"))
+}
+
+#[test]
+fn action_sheet_and_modal_dialogs_respect_reduce_motion_and_escape_cancel() {
+    let mut env = desktop_env(None);
+    env.reduce_motion = true;
+    let mut core = setup_core(MemoryStorage::new(), env);
+
+    #[component]
+    fn OverlayApp() -> impl IntoElement {
+        let sheet_open = signal(false);
+        let confirm_open = signal(false);
+        let progress_open = signal(false);
+        let modal_open = signal(false);
+        let log = signal(String::new());
+
+        view()
+            .flex_1()
+            .child(
+                view()
+                    .test_id("open-sheet")
+                    .on_press(move || sheet_open.set(true)),
+            )
+            .child(
+                view()
+                    .test_id("open-confirm")
+                    .on_press(move || confirm_open.set(true)),
+            )
+            .child(
+                view()
+                    .test_id("open-progress")
+                    .on_press(move || progress_open.set(true)),
+            )
+            .child(
+                view()
+                    .test_id("open-modal")
+                    .on_press(move || modal_open.set(true)),
+            )
+            .child(text(move || format!("log:{}", log.get())))
+            .child(when(
+                move || sheet_open.get(),
+                move || {
+                    action_sheet(
+                        "Chapter Actions",
+                        Some("Vol 1".into()),
+                        vec![
+                            ActionSheetItem::new("Download", move || log.set("download".to_owned()))
+                                .with_icon(icons::DOWNLOAD)
+                                .with_tone(ActionSheetTone::Primary),
+                            ActionSheetItem::new("Delete", move || log.set("delete".to_owned()))
+                                .with_tone(ActionSheetTone::Destructive),
+                        ],
+                        move || sheet_open.set(false),
+                    )
+                },
+            ))
+            .child(when(
+                move || confirm_open.get(),
+                move || {
+                    confirm_dialog(
+                        420.0,
+                        true,
+                        "Delete library?",
+                        "This removes local metadata.",
+                        Some(text("Extra slot").into_element()),
+                        "Cancel",
+                        "Confirm",
+                        ButtonKind::Destructive,
+                        move || {
+                            log.set("cancelled".to_owned());
+                            confirm_open.set(false);
+                        },
+                        move || {
+                            log.set("confirmed".to_owned());
+                            confirm_open.set(false);
+                        },
+                    )
+                },
+            ))
+            .child(when(
+                move || progress_open.get(),
+                move || progress_modal_dialog(360.0, text("Importing...")),
+            ))
+            .child(when(
+                move || modal_open.get(),
+                move || modal_dialog(360.0, move || modal_open.set(false), text("Plain modal")),
+            ))
+    }
+
+    core.mount_root(&Root::of::<OverlayApp>());
+    let init = core.commit().unwrap();
+
+    // Open action_sheet with reduce_motion = true and dismiss via Escape (RequestClose on Modal).
+    let open_sheet_btn = find_test_id(&init, "open-sheet");
+    let sheet_batch = press_node(&mut core, open_sheet_btn);
+    let sheet_texts = texts_of(&sheet_batch);
+    assert!(sheet_texts.iter().any(|t| t == "Chapter Actions"));
+    assert!(sheet_texts.iter().any(|t| t == "Vol 1"));
+    assert!(sheet_texts.iter().any(|t| t == "Download"));
+    assert!(sheet_texts.iter().any(|t| t == "Delete"));
+
+    let sheet_modal = find_modal_id(&sheet_batch);
+    assert!(core.component_event(sheet_modal, EventKind::RequestClose, &EventPayload::None));
+    core.run_component_tasks();
+    let closed_batch = core.commit().unwrap();
+    assert!(
+        !texts_of(&closed_batch)
+            .iter()
+            .any(|t| t == "Chapter Actions"),
+        "expected action_sheet to close on Escape/RequestClose"
+    );
+
+    // Re-open action_sheet and press Download item -> closes sheet and runs callback.
+    let sheet_batch2 = press_node(&mut core, open_sheet_btn);
+    let parents = parent_map(&sheet_batch2);
+    let dl_text = text_node_id(&sheet_batch2, "Download");
+    let dl_btn = parents[&dl_text];
+    let after_dl = press_node(&mut core, dl_btn);
+    assert!(texts_of(&after_dl).iter().any(|t| t == "log:download"));
+
+    // Open confirm_dialog, verify extra slot, and press Confirm.
+    let open_confirm_btn = find_test_id(&init, "open-confirm");
+    let confirm_batch = press_node(&mut core, open_confirm_btn);
+    let confirm_texts = texts_of(&confirm_batch);
+    assert!(confirm_texts.iter().any(|t| t == "Delete library?"));
+    assert!(confirm_texts.iter().any(|t| t == "Extra slot"));
+    let confirm_parents = parent_map(&confirm_batch);
+    let confirm_text = text_node_id(&confirm_batch, "Confirm");
+    let confirm_btn = confirm_parents[&confirm_text];
+    let after_confirm = press_node(&mut core, confirm_btn);
+    assert!(texts_of(&after_confirm).iter().any(|t| t == "log:confirmed"));
+
+    // progress_modal_dialog & modal_dialog under reduce_motion = true render cleanly.
+    let prog_batch = press_node(&mut core, find_test_id(&init, "open-progress"));
+    assert!(texts_of(&prog_batch).iter().any(|t| t == "Importing..."));
+
+    let modal_batch = press_node(&mut core, find_test_id(&init, "open-modal"));
+    assert!(texts_of(&modal_batch).iter().any(|t| t == "Plain modal"));
+}
+
+#[test]
+fn async_state_shell_form_field_skeletons_and_bottom_nav_render_and_transition() {
+    let mut core = setup_core(MemoryStorage::new(), desktop_env(None));
+
+    #[component]
+    fn LayoutAndNavApp() -> impl IntoElement {
+        let phase = signal(0_u8); // 0 = loading, 1 = error, 2 = ready
+        let tab = signal(0_u8);
+
+        view()
+            .flex_1()
+            .child(
+                view()
+                    .test_id("to-error")
+                    .on_press(move || phase.set(1)),
+            )
+            .child(async_state_shell(
+                move || phase.get() == 0,
+                move || (phase.get() == 1).then(|| "Network error".to_owned()),
+                move || phase.set(2),
+                move || {
+                    view()
+                        .gap_2()
+                        .child(text("Ready Content"))
+                        .child(form_field(
+                            "Title",
+                            text_field(|| "Sample".to_owned(), "Enter title", |_| {}),
+                        ))
+                        .child(skeleton_block(120.0, 80.0, 8.0))
+                        .child(skeleton_bar(200.0, 14.0))
+                },
+            ))
+            .child(
+                view()
+                    .flex_row()
+                    .child(bottom_nav_item(
+                        move || tab.get() == 0,
+                        icons::BOOK_OPEN,
+                        "Library",
+                        || Some(5),
+                        move || tab.set(0),
+                    ))
+                    .child(bottom_nav_item(
+                        move || tab.get() == 1,
+                        icons::DOWNLOAD,
+                        "Downloads",
+                        || Some(120),
+                        move || tab.set(1),
+                    )),
+            )
+            .child(text(move || format!("tab:{}", tab.get())))
+    }
+
+    core.mount_root(&Root::of::<LayoutAndNavApp>());
+    let init = core.commit().unwrap();
+    let init_texts = texts_of(&init);
+    assert!(init_texts.iter().any(|t| t == "正在加载..."));
+    assert!(init_texts.iter().any(|t| t == "5"));
+    assert!(init_texts.iter().any(|t| t == "99+"));
+    assert!(init_texts.iter().any(|t| t == "tab:0"));
+
+    // Switch bottom nav tab via a11y label.
+    let downloads_btn = find_a11y_label(&init, "Downloads");
+    let tab_batch = press_node(&mut core, downloads_btn);
+    assert!(texts_of(&tab_batch).iter().any(|t| t == "tab:1"));
+
+    // Transition async_state_shell to error state and press Retry -> ready state.
+    let err_batch = press_node(&mut core, find_test_id(&init, "to-error"));
+    assert!(texts_of(&err_batch).iter().any(|t| t == "Network error"));
+    let parents = parent_map(&err_batch);
+    let retry_text = text_node_id(&err_batch, "重试");
+    let retry_btn = parents[&retry_text];
+    let ready_batch = press_node(&mut core, retry_btn);
+    let ready_texts = texts_of(&ready_batch);
+    assert!(ready_texts.iter().any(|t| t == "Ready Content"));
+    assert!(ready_texts.iter().any(|t| t == "Title"));
+}
+
+#[test]
+fn slider_and_search_input_with_submit_dispatch_events() {
+    let mut core = setup_core(MemoryStorage::new(), desktop_env(None));
+
+    #[component]
+    fn InputControlsApp() -> impl IntoElement {
+        let volume = signal(20.0_f64);
+        let committed = signal(20.0_f64);
+        let query = signal(String::new());
+        let submitted = signal(String::new());
+
+        view()
+            .flex_1()
+            .child(slider(
+                move || volume.get(),
+                0.0,
+                100.0,
+                5.0,
+                "Volume",
+                move |v| volume.set(v),
+                move |v| committed.set(v),
+            ))
+            .child(text(move || {
+                format!("vol:{}:{}", volume.get(), committed.get())
+            }))
+            .child(search_input_with_submit(
+                move || query.get(),
+                "Search packages",
+                "Package search",
+                move |v| query.set(v.to_owned()),
+                move |v| submitted.set(v.to_owned()),
+                move || query.set(String::new()),
+            ))
+            .child(text(move || {
+                format!("search:{}:{}", query.get(), submitted.get())
+            }))
+    }
+
+    core.mount_root(&Root::of::<InputControlsApp>());
+    let init = core.commit().unwrap();
+    assert!(texts_of(&init).iter().any(|t| t == "vol:20:20"));
+
+    // Drive slider via AccessibilityAction("increment").
+    let thumb_id = init
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::ViewProps { id, props }
+                if props.accessibility.role == AccessibilityRole::Adjustable =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        })
+        .expect("expected Adjustable slider thumb");
+    assert!(core.component_event(
+        thumb_id,
+        EventKind::AccessibilityAction,
+        &EventPayload::Map(vec![("actionName", PayloadValue::Str("increment".into()))]),
+    ));
+    let after_slider = core.commit().unwrap();
+    assert!(
+        texts_of(&after_slider).iter().any(|t| t == "vol:25:25"),
+        "expected slider increment to update vol to 25, got {:?}",
+        texts_of(&after_slider)
+    );
+
+    // Drive search_input_with_submit: type, submit, then clear.
+    let search_id = init
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::Input { id, .. } => Some(*id),
+            _ => None,
+        })
+        .expect("expected search Input node");
+
+    core.input_changed(search_id, "rust", 1);
+    assert!(core.component_event(
+        search_id,
+        EventKind::ChangeText,
+        &EventPayload::Text {
+            text: "rust".into(),
+            count: 1,
+        },
+    ));
+    let typed_batch = core.commit().unwrap();
+    assert!(texts_of(&typed_batch).iter().any(|t| t == "search:rust:"));
+
+    assert!(core.component_event(
+        search_id,
+        EventKind::SubmitEditing,
+        &EventPayload::Text {
+            text: "rust".into(),
+            count: 2,
+        },
+    ));
+    let submitted_batch = core.commit().unwrap();
+    assert!(texts_of(&submitted_batch)
+        .iter()
+        .any(|t| t == "search:rust:rust"));
+
+    let clear_btn = find_a11y_label(&typed_batch, "清空搜索");
+    let cleared_batch = press_node(&mut core, clear_btn);
+    assert!(texts_of(&cleared_batch)
+        .iter()
+        .any(|t| t == "search::rust"));
+}
+
+#[test]
+fn settings_primitives_and_accent_theme_work_end_to_end() {
+    let mut core = setup_core(MemoryStorage::new(), desktop_env(None));
+
+    #[component]
+    fn SettingsPrimitivesApp() -> impl IntoElement {
+        let close_behavior = signal(CloseBehavior::Ask);
+        let accent = signal("default".to_owned());
+        let notices = NoticeCenter::global();
+
+        view()
+            .flex_1()
+            .child(
+                view()
+                    .test_id("locale-en")
+                    .on_press(|| set_bento_locale(BentoLocale::EnUs)),
+            )
+            .child(
+                view()
+                    .test_id("reset-accent-direct")
+                    .on_press(move || {
+                        apply_accent_theme(DEFAULT_THEME_JSON, "sakura").expect("apply sakura");
+                        apply_accent_theme(DEFAULT_THEME_JSON, "default").expect("reset default");
+                        accent.set("default".to_owned());
+                    }),
+            )
+            .child(section_title_with_icon(icons::SETTINGS, "General"))
+            .child(setting_row(
+                "Close behavior",
+                "Action when clicking close",
+                close_behavior_selector(
+                    move || close_behavior.get(),
+                    move |b| close_behavior.set(b),
+                ),
+            ))
+            .child(close_behavior_radio_group(
+                move || close_behavior.get(),
+                move |b| close_behavior.set(b),
+            ))
+            .child(accent_color_picker(
+                move || accent.get(),
+                Some(theme().primary),
+                move |next| {
+                    accent.set(next.clone());
+                    let _ = apply_accent_theme(DEFAULT_THEME_JSON, &next);
+                },
+            ))
+            .child(text(move || {
+                format!("state:{}:{}", close_behavior.get().as_key(), accent.get())
+            }))
+            .child(notices.overlay(|| true))
+    }
+
+    core.mount_root(&Root::of::<SettingsPrimitivesApp>());
+    let init = core.commit().unwrap();
+    assert!(texts_of(&init).iter().any(|t| t == "state:ask:default"));
+
+    // Select CloseBehavior::Tray in close_behavior_selector.
+    let parents = parent_map(&init);
+    let tray_text = text_node_id(&init, "最小化到托盘");
+    let after_tray = press_node(&mut core, parents[&tray_text]);
+    assert!(texts_of(&after_tray)
+        .iter()
+        .any(|t| t == "state:tray:default"));
+
+    // Switch locale to English -> accent chips and close options update live.
+    let en_batch = press_node(&mut core, find_test_id(&init, "locale-en"));
+    let en_texts = texts_of(&en_batch);
+    assert!(en_texts.iter().any(|t| t == "Minimize to tray"));
+    assert!(en_texts.iter().any(|t| t == "Default"));
+    assert!(en_texts.iter().any(|t| t == "Apply"));
+
+    // Select Sakura preset chip.
+    let sakura_btn = find_a11y_label(&en_batch, "Sakura");
+    let after_sakura = press_node(&mut core, sakura_btn);
+    assert!(texts_of(&after_sakura)
+        .iter()
+        .any(|t| t == "state:tray:sakura"));
+
+    // Enter invalid hex -> inline error + notice toast appear.
+    let hex_input = init
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::Input { id, .. } => Some(*id),
+            _ => None,
+        })
+        .expect("expected custom hex input");
+    core.input_changed(hex_input, "badhex", 1);
+    assert!(core.component_event(
+        hex_input,
+        EventKind::ChangeText,
+        &EventPayload::Text {
+            text: "badhex".into(),
+            count: 1,
+        },
+    ));
+    let _ = core.commit();
+
+    let apply_text = text_node_id(&en_batch, "Apply");
+    let apply_btn = parents[&apply_text];
+    let invalid_batch = press_node(&mut core, apply_btn);
+    assert!(texts_of(&invalid_batch)
+        .iter()
+        .any(|t| t == "Please enter a valid 6-digit hex color (e.g. #16803c)"));
+
+    // Enter valid hex with mixed case & spaces -> normalized to lowercase `#ff8800`.
+    core.input_changed(hex_input, " #FF8800 ", 2);
+    assert!(core.component_event(
+        hex_input,
+        EventKind::ChangeText,
+        &EventPayload::Text {
+            text: " #FF8800 ".into(),
+            count: 2,
+        },
+    ));
+    let _ = core.commit();
+    let valid_batch = press_node(&mut core, apply_btn);
+    assert!(texts_of(&valid_batch)
+        .iter()
+        .any(|t| t == "state:tray:#ff8800"));
+
+    // Direct `apply_accent_theme` inside engine/UI thread transitions cleanly back to default.
+    let reset_batch = press_node(&mut core, find_test_id(&init, "reset-accent-direct"));
+    assert!(texts_of(&reset_batch)
+        .iter()
+        .any(|t| t == "state:tray:default"));
+}
+
+#[test]
+fn updater_and_notifications_helpers_enforce_guards_and_never_panic() {
+    fn dummy_mark(_size: f32) -> AnyElement {
+        view().into_element()
+    }
+    const META: AppMeta = AppMeta {
+        name: "BentoProbe",
+        version: "1.11.0",
+        tagline: "Probe",
+        github_repo: "Summe-rsnow/Bento",
+        license: "Apache-2.0",
+        brand_mark: dummy_mark,
+    };
+
+    let mut core = setup_core(MemoryStorage::new(), desktop_env(None));
+
+    #[component]
+    fn UpdaterAndNotifyApp() -> impl IntoElement {
+        let status = signal(UpdateStatus::Idle);
+        let guard_result = signal("none".to_owned());
+
+        view()
+            .flex_1()
+            .child(
+                view()
+                    .test_id("check-when-checking")
+                    .on_press(move || {
+                        let started = run_update_check(META, None, || true, move |s| status.set(s));
+                        guard_result.set(format!("guard:{started}"));
+                    }),
+            )
+            .child(
+                view()
+                    .test_id("trigger-check")
+                    .on_press(move || {
+                        let started = trigger_update_check(status, META, None);
+                        let second = trigger_update_check(status, META, None);
+                        guard_result.set(format!("trigger:{started}:{second}"));
+                    }),
+            )
+            .child(
+                view()
+                    .test_id("fire-notifications")
+                    .on_press(|| {
+                        notify("bento-test", "Title", "Body", false);
+                        notify_progress("bento-prog", "Downloading", "50%", false);
+                        dismiss_notification("bento-prog");
+                        set_app_badge(3);
+                        set_app_badge(0);
+                    }),
+            )
+            .child(text(move || guard_result.get()))
+            .child(text(move || {
+                if matches!(status.get(), UpdateStatus::Checking) {
+                    "status:checking".to_owned()
+                } else {
+                    "status:other".to_owned()
+                }
+            }))
+    }
+
+    core.mount_root(&Root::of::<UpdaterAndNotifyApp>());
+    let init = core.commit().unwrap();
+    assert!(texts_of(&init).iter().any(|t| t == "status:other"));
+
+    // `run_update_check` returns false when `is_checking()` is true.
+    let guard_batch = press_node(&mut core, find_test_id(&init, "check-when-checking"));
+    assert!(texts_of(&guard_batch).iter().any(|t| t == "guard:false"));
+    assert!(!texts_of(&guard_batch).iter().any(|t| t == "status:checking"));
+
+    // `trigger_update_check` transitions Idle -> Checking and skips immediate second call.
+    let trigger_batch = press_node(&mut core, find_test_id(&init, "trigger-check"));
+    assert!(texts_of(&trigger_batch)
+        .iter()
+        .any(|t| t == "trigger:true:false"));
+    assert!(texts_of(&trigger_batch)
+        .iter()
+        .any(|t| t == "status:checking"));
+
+    // Notifications degrade gracefully in headless runtime.
+    let _ = press_node(&mut core, find_test_id(&init, "fire-notifications"));
 }

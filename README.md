@@ -40,9 +40,9 @@
 
 | 模块 | 职责 |
 |---|---|
-| `ui` | 100% 语义化 `theme()` 组件层（按钮、表单、滑块、导航/移动端底栏、菜单、气泡、弹窗、进度条、骨架屏、异步四态壳与焦点环），零硬编码色值 |
+| `ui` | 100% 语义化 `theme()` 组件层（按钮、表单、滑块、导航/移动端底栏、菜单、气泡、弹窗、底部动作表、进度条、骨架屏、异步四态壳、设置行 `setting_row`、`section_title_with_icon`、`close_behavior_selector`/`radio_group`、`accent_color_picker` 与焦点环），零硬编码色值 |
 | `ui::icons` | `build.rs` 自动扫描 `assets/icons/*.svg` 的统一 24×24 矢量图标库（支持 `by_name` / `svg_icon_by_name` 按名消费）、`brand_mark_svg` 与 `CachedTrayIcon` |
-| `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与文件管理器定位 |
+| `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与安全文件管理器定位（Windows 直调 `ShellExecuteW`） |
 | `theme_accent` | 动态主题色派生引擎（6 套预设 + 自定义 `#RRGGBB`），自动生成明暗全套背景/卡片/侧边栏/边框/强调色语义 Token |
 | `notifications` | 跨平台系统通知与静默限流进度通知、应用角标封装 |
 | `system_status` | 跨平台本地时间（`HH:MM`）与电池电量/充电状态读取（Windows / macOS / Linux / Android） |
@@ -50,8 +50,9 @@
 | `autostart` | 跨平台开机自启（Windows 注册表 / macOS LaunchAgents / Linux XDG），默认支持 `--silent` 静默驻留托盘 |
 | `hotkey` | 全局快捷键校验、异步注册/防竞态绑定与主窗口显隐切换 |
 | `drag_list` | 垂直卡片列表拖拽排序控制器与动画插值（自动遵循 `reduce_motion`） |
-| `updater` | `AppMeta`、GitHub Releases SemVer 更新检测与共用「关于与更新」弹窗 |
-| `format` | 字节体积、千分位计数与 Windows `FILETIME` 本地时间格式化 |
+| `updater` | `AppMeta`、GitHub Releases SemVer 更新检测（`run_update_check` / `trigger_update_check`，强制 HTTPS 链接）与共用「关于与更新」弹窗 |
+| `format` | 字节体积、千分位计数、Windows `FILETIME` 本地时间格式化与跨平台安全文件名清洗（`sanitize_filename_segment`） |
+| `testing` | 轻量内存存储后端 `MemoryStorage`（`StorageBackend`），供单元测试与 `nsh_testing::Headless` 复用 |
 | `theme.json` | 家族共用浅色 / 深色语义色 Token（`DEFAULT_THEME_JSON`） |
 
 ---
