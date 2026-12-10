@@ -22,18 +22,18 @@
 
 ## 🍱 家族工具集
 
-> 家族工具清单统一在此维护（当前基线均基于 **NSH `0.8.0` + Bento `v1.11.0`**），右侧徽章自动同步自 GitHub Releases / Tags。
+> 家族工具清单统一在此维护（当前基线均基于 **NSH `0.8.0` + Bento `v1.12.0`**），右侧徽章自动同步自 GitHub Releases / Tags。
 
-| 工具 | 基线版本 | Release / Tag | 仓库 | 定位 |
-|---|---|---|---|---|
-| **Bento** | `v1.11.0` | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面壳基础设施 |
-| **Mochi** | `v1.3.0` | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Mochi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mochi/tags) | [Summe-rsnow/Mochi](https://github.com/Summe-rsnow/Mochi) | 共享漫画与小说阅读领域引擎（分页、繁简转换、图片 LRU 与沉浸阅读器 UI） |
-| **Wonton** | `v1.6.0` | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
-| **Sundae** | `v1.4.0` | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
-| **Ramen** | `v1.4.0` | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Ramen?style=flat-square&label=&color=f97316)](https://github.com/Summe-rsnow/Ramen/releases) | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | Windows 毫秒级 NTFS 全盘文件极速搜索工具 |
-| **Mango** | `v1.5.0` | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Mango?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mango/releases) | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画与小说阅读器 |
-| **Matcha** | `v1.5.0` | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Matcha?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Matcha/releases) | [Summe-rsnow/Matcha](https://github.com/Summe-rsnow/Matcha) | 轻量纯净原生在线漫画与轻小说阅读器 |
-| **Baozi** | `v1.1.0` | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Baozi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Baozi/releases) | [Summe-rsnow/Baozi](https://github.com/Summe-rsnow/Baozi) | 轻量原生 Steam 加速、脚本注入、账号切换与自动挂卡工具 |
+| 工具 | 基线版本 | 平台 | Release / Tag | 仓库 | 定位 |
+|---|---|---|---|---|---|
+| **Bento** | `v1.12.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面/移动端壳基础设施 |
+| **Mochi** | `v1.3.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Mochi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mochi/tags) | [Summe-rsnow/Mochi](https://github.com/Summe-rsnow/Mochi) | 共享漫画与小说阅读领域引擎（分页、繁简转换、图片 LRU 与沉浸阅读器 UI） |
+| **Wonton** | `v1.6.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
+| **Sundae** | `v1.4.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
+| **Ramen** | `v1.4.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Ramen?style=flat-square&label=&color=f97316)](https://github.com/Summe-rsnow/Ramen/releases) | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | Windows 毫秒级 NTFS 全盘文件极速搜索工具 |
+| **Mango** | `v1.5.0` | 桌面 & Android | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Mango?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mango/releases) | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画与小说阅读器 |
+| **Matcha** | `v1.5.0` | 桌面 & Android | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Matcha?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Matcha/releases) | [Summe-rsnow/Matcha](https://github.com/Summe-rsnow/Matcha) | 轻量纯净原生在线漫画与轻小说阅读器 |
+| **Baozi** | `v1.1.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Baozi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Baozi/releases) | [Summe-rsnow/Baozi](https://github.com/Summe-rsnow/Baozi) | 轻量原生 Steam 加速、脚本注入、账号切换与自动挂卡工具 |
 
 ---
 
@@ -43,7 +43,8 @@
 |---|---|
 | `ui` | 100% 语义化 `theme()` 组件层（按钮、表单、滑块、导航/移动端底栏、菜单、气泡、弹窗、底部动作表、进度条、骨架屏、异步四态壳、设置行 `setting_row`、`section_title_with_icon`、`close_behavior_selector`/`radio_group`、`accent_color_picker` 与焦点环），零硬编码色值 |
 | `ui::icons` | `build.rs` 自动扫描 `assets/icons/*.svg` 的统一 24×24 矢量图标库（支持 `by_name` / `svg_icon_by_name` 按名消费）、`brand_mark_svg` 与 `CachedTrayIcon` |
-| `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与安全文件管理器定位（Windows 直调 `ShellExecuteW`） |
+| `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、Edge-to-Edge 移动端壳原语（`mobile_top_bar`、`mobile_top_bar_with_below`、`mobile_touch_icon`、`floating_dock`、`floating_dock_item`、`mobile_aware_notice_overlay`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与安全文件管理器定位（Windows 直调 `ShellExecuteW`） |
+| `responsive` | 跨平台安全区域与密度原语（`SafeInsets`、`effective_safe_insets`、`ViewportClass`、`LayoutMetrics`、`bottom_scroll_clearance`、`bottom_scroll_clearance_or`、`page_horizontal_padding`，均已重导出至 `bento::shell::*`） |
 | `theme_accent` | 动态主题色派生引擎（6 套预设 + 自定义 `#RRGGBB`），自动生成明暗全套背景/卡片/侧边栏/边框/强调色语义 Token |
 | `notifications` | 跨平台系统通知与静默限流进度通知、应用角标封装 |
 | `system_status` | 跨平台本地时间（`HH:MM`）与电池电量/充电状态读取（Windows / macOS / Linux / Android） |
@@ -64,7 +65,7 @@
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v1.11.0" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v1.12.0" }
 
 # 本地联调时可临时启用：
 # [patch."https://github.com/Summe-rsnow/Bento.git"]
@@ -76,6 +77,16 @@ bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v1.11.0" }
 ```bash
 cargo test
 ```
+
+### 📱 移动端 / 双端 Shell 原语（`v1.12.0`）
+
+双端应用（`Matcha`、`Mango`）可直接从 `bento::shell::*` 复用自适应移动端原语：
+
+- `mobile_top_bar` / `mobile_top_bar_with_below`：Edge-to-Edge 顶部栏，自动避让状态栏 / 刘海安全区及横向挖孔边距。
+- `mobile_touch_icon`：44pt 圆形触摸图标按钮（支持静态或响应式 `accessibility_label`、`reduce_motion()` 与 `focus_visible`）。
+- `floating_dock` / `floating_dock_item`：底部悬浮胶囊导航栏（`62×48pt` 触摸热区、`99+` 徽章封顶、圆角避让与滚动显隐动效）。
+- `mobile_aware_notice_overlay`：移动端自动抬升至悬浮底栏之上的全局通知浮层（`z_index(60)` + `PointerEvents::BoxNone`）。
+- `bottom_scroll_clearance` / `bottom_scroll_clearance_or` / `page_horizontal_padding`：页面底部滚动避让与横向安全内边距。
 
 ---
 

@@ -2,6 +2,7 @@
 //! switching, close-to-tray handling, system tray helpers, and global notice toasts.
 
 mod launcher;
+mod mobile;
 mod notice;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ mod window;
 use nsh_core::prelude::os;
 
 pub use launcher::*;
+pub use mobile::*;
 pub use notice::*;
 pub use title_bar::*;
 pub use tray::*;
@@ -38,7 +40,10 @@ pub use crate::autostart::{
     set_global_autostart_enabled as set_autostart_enabled, AUTOSTART_SILENT_ARG,
 };
 pub use crate::i18n::{bento_locale, set_bento_locale, BentoLocale};
-pub use crate::responsive::{effective_safe_insets, LayoutMetrics, SafeInsets, ViewportClass};
+pub use crate::responsive::{
+    bottom_scroll_clearance, bottom_scroll_clearance_or, effective_safe_insets,
+    page_horizontal_padding, LayoutMetrics, SafeInsets, ViewportClass,
+};
 
 /// Returns `true` when running on a mobile OS (Android or iOS).
 pub fn is_mobile_platform() -> bool {

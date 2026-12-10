@@ -10,14 +10,16 @@ use bento::hotkey::{
 use bento::notifications::{dismiss_notification, notify, notify_progress, set_app_badge};
 use bento::shell::{
     about_icon_button, autostart_enabled, autostart_tray_item, bento_locale, bind_close_handler,
-    clear_window_progress, close_behavior_submenu, confirm_close_dialog, desktop_window,
-    desktop_window_with_options, init_autostart_for_test, is_window_fullscreen, on_app_quit,
-    refresh_autostart, register_quit_cleanup, remember_window_placement_with_key,
-    restore_and_focus_window, save_window_placement, set_autostart_enabled, set_bento_locale,
-    set_silent_launch_for_test, set_window_fullscreen, set_window_progress,
-    title_bar_autostart_toggle, title_bar_brand_clickable, title_bar_right_with_theme,
-    title_bar_shell, toggle_window_fullscreen, BentoLocale, CloseBehavior, DesktopWindowOptions,
-    NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
+    bottom_scroll_clearance, bottom_scroll_clearance_or, clear_window_progress,
+    close_behavior_submenu, confirm_close_dialog, desktop_window, desktop_window_with_options,
+    floating_dock, floating_dock_item, init_autostart_for_test, is_window_fullscreen,
+    mobile_aware_notice_overlay, mobile_top_bar, mobile_top_bar_with_below, mobile_touch_icon,
+    on_app_quit, page_horizontal_padding, refresh_autostart, register_quit_cleanup,
+    remember_window_placement_with_key, restore_and_focus_window, save_window_placement,
+    set_autostart_enabled, set_bento_locale, set_silent_launch_for_test, set_window_fullscreen,
+    set_window_progress, title_bar_autostart_toggle, title_bar_brand_clickable,
+    title_bar_right_with_theme, title_bar_shell, toggle_window_fullscreen, BentoLocale,
+    CloseBehavior, DesktopWindowOptions, NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
 };
 use bento::testing::MemoryStorage;
 use bento::theme_accent::apply_accent_theme;
@@ -43,7 +45,7 @@ use nsh_core::element::{Environment, Root};
 use nsh_core::platform::{Idiom, Os};
 use nsh_core::prelude::*;
 use nsh_core::{
-    ApproxTextEngine, Command, Core, EventKind, EventPayload, MountBatch, MountItem, NodeId,
+    ApproxTextEngine, Command, Core, Edges, EventKind, EventPayload, MountBatch, MountItem, NodeId,
     PayloadValue, PressEvent, ViewKind, ROOT_ID,
 };
 
@@ -2377,4 +2379,290 @@ fn updater_and_notifications_helpers_enforce_guards_and_never_panic() {
 
     // Notifications degrade gracefully in headless runtime.
     let _ = press_node(&mut core, find_test_id(&init, "fire-notifications"));
+}
+
+#[test]
+fn mobile_shell_primitives_render_handle_badges_reduce_motion_and_notice_overlay() {
+    let mut env = desktop_env(None);
+    env.reduce_motion = true;
+    let mut core = setup_core(MemoryStorage::new(), env);
+
+    #[component]
+    fn MobileShellPrimitivesApp() -> impl IntoElement {
+        let search_open = signal(false);
+        let refresh_busy = signal(false);
+        let dock_visible = signal(true);
+        let overlay_visible = signal(true);
+        let active_tab = signal(0_u8);
+        let notices = NoticeCenter::global();
+
+        view()
+            .flex_1()
+            .relative()
+            .child(mobile_top_bar_with_below(
+                text("Library"),
+                [
+                    mobile_touch_icon(
+                        icons::REFRESH,
+                        move || {
+                            if refresh_busy.get() {
+                                SharedString::from("Refreshing")
+                            } else {
+                                SharedString::from("Refresh")
+                            }
+                        },
+                        move || refresh_busy.get(),
+                        move || refresh_busy.update(|b| *b = !*b),
+                    )
+                    .into_element(),
+                    mobile_touch_icon(
+                        icons::SEARCH,
+                        "Search",
+                        move || search_open.get(),
+                        move || search_open.update(|v| *v = !*v),
+                    )
+                    .into_element(),
+                ],
+                when(
+                    move || search_open.get(),
+                    || text("SearchBarRow"),
+                ),
+            ))
+            .child(mobile_top_bar(
+                text("SimpleHeader"),
+                mobile_touch_icon(icons::SETTINGS, "HeaderSettings", || false, || {}),
+            ))
+            .child(
+                view()
+                    .test_id("toggle-dock")
+                    .on_press(move || dock_visible.update(|v| *v = !*v)),
+            )
+            .child(
+                view()
+                    .test_id("emit-notice")
+                    .on_press(move || notices.notify_info("Saved page")),
+            )
+            .child(
+                view()
+                    .test_id("toggle-notice-overlay")
+                    .on_press(move || overlay_visible.update(|v| *v = !*v)),
+            )
+            .child(text(move || {
+                format!(
+                    "state:tab={}:search={}:dock={}:clearance={}:pad={:?}",
+                    active_tab.get(),
+                    search_open.get(),
+                    dock_visible.get(),
+                    bottom_scroll_clearance(),
+                    page_horizontal_padding(),
+                )
+            }))
+            .child(text(move || {
+                format!("fallback:{}", bottom_scroll_clearance_or(16.0))
+            }))
+            .child(floating_dock(
+                move || dock_visible.get(),
+                [
+                    floating_dock_item(
+                        move || active_tab.get() == 0,
+                        icons::BOOK_OPEN,
+                        "Bookshelf",
+                        || Some(5),
+                        move || active_tab.set(0),
+                    )
+                    .into_element(),
+                    floating_dock_item(
+                        move || active_tab.get() == 1,
+                        icons::DOWNLOAD,
+                        "Downloads",
+                        || Some(120),
+                        move || active_tab.set(1),
+                    )
+                    .into_element(),
+                ],
+            ))
+            .child(mobile_aware_notice_overlay(&notices, move || {
+                overlay_visible.get()
+            }))
+    }
+
+    core.mount_root(&Root::of::<MobileShellPrimitivesApp>());
+    let init = core.commit().unwrap();
+    let init_texts = texts_of(&init);
+    assert!(init_texts.iter().any(|t| t == "Library"));
+    assert!(init_texts.iter().any(|t| t == "SimpleHeader"));
+    assert!(init_texts.iter().any(|t| t == "Bookshelf"));
+    assert!(init_texts.iter().any(|t| t == "Downloads"));
+    assert!(init_texts.iter().any(|t| t == "5"));
+    assert!(init_texts.iter().any(|t| t == "99+"));
+    assert!(init_texts.iter().any(|t| t == "fallback:16"));
+    assert!(init_texts
+        .iter()
+        .any(|t| t == "state:tab=0:search=false:dock=true:clearance=24:pad=(20.0, 20.0)"));
+    assert!(!init_texts.iter().any(|t| t == "SearchBarRow"));
+
+    // Verify floating_dock outer wrapper test_id & mobile-aware notice overlay node exist.
+    let dock_id = find_test_id(&init, "mobile-bottom-dock");
+    let _overlay_id = find_test_id(&init, "mobile-aware-notice-overlay");
+    let parents = parent_map(&init);
+    let dock_card_id = init
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::Insert { parent, child, .. } if *parent == dock_id => Some(*child),
+            _ => None,
+        })
+        .expect("expected inner capsule card inside mobile-bottom-dock");
+    let _ = parents;
+
+    // Press reactive mobile_touch_icon ("Refresh") -> label updates to "Refreshing".
+    let refresh_btn = find_a11y_label(&init, "Refresh");
+    let after_refresh = press_node(&mut core, refresh_btn);
+    let _ = find_a11y_label(&after_refresh, "Refreshing");
+
+    // Press static mobile_touch_icon ("Search") -> reveals `below` slot row.
+    let search_btn = find_a11y_label(&init, "Search");
+    let after_search = press_node(&mut core, search_btn);
+    assert!(texts_of(&after_search).iter().any(|t| t == "SearchBarRow"));
+
+    // Press floating_dock_item ("Downloads") -> switches active tab to 1.
+    let downloads_btn = find_a11y_label(&init, "Downloads");
+    let after_tab = press_node(&mut core, downloads_btn);
+    assert!(texts_of(&after_tab)
+        .iter()
+        .any(|t| t.starts_with("state:tab=1:")));
+
+    // Toggle floating_dock visibility under reduce_motion = true:
+    // pointer_events becomes None, opacity drops to 0.0, and translate_y stays 0.0.
+    let hidden_dock = press_node(&mut core, find_test_id(&init, "toggle-dock"));
+    let hidden_props = hidden_dock
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::ViewProps { id, props } if *id == dock_card_id => Some(props),
+            _ => None,
+        })
+        .expect("expected updated ViewProps for hidden dock card");
+    assert_eq!(hidden_props.pointer_events, PointerEvents::None);
+    let hidden_style = hidden_dock
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::ViewStyle { id, style } if *id == dock_card_id => Some(style),
+            _ => None,
+        })
+        .expect("expected updated ViewStyle for hidden dock card");
+    assert_eq!(hidden_style.opacity, 0.0);
+    assert!(
+        hidden_style.transform.is_identity(),
+        "expected no translate_y motion when reduce_motion is true, got {:?}",
+        hidden_style.transform
+    );
+
+    // Emit notice -> mobile_aware_notice_overlay renders toast, then hides when visible() = false.
+    let notice_batch = press_node(&mut core, find_test_id(&init, "emit-notice"));
+    assert!(texts_of(&notice_batch).iter().any(|t| t == "Saved page"));
+    let hidden_notice_batch = press_node(&mut core, find_test_id(&init, "toggle-notice-overlay"));
+    assert!(!texts_of(&hidden_notice_batch)
+        .iter()
+        .any(|t| t == "Saved page"));
+}
+
+#[test]
+fn floating_dock_translates_on_hide_when_reduce_motion_is_false() {
+    let mut env = desktop_env(None);
+    env.reduce_motion = false;
+    let mut core = setup_core(MemoryStorage::new(), env);
+
+    #[component]
+    fn DockMotionApp() -> impl IntoElement {
+        let dock_visible = signal(true);
+        view()
+            .flex_1()
+            .relative()
+            .child(
+                view()
+                    .test_id("hide-dock")
+                    .on_press(move || dock_visible.set(false)),
+            )
+            .child(floating_dock(
+                move || dock_visible.get(),
+                floating_dock_item(|| true, icons::BOOK_OPEN, "Bookshelf", || None, || {}),
+            ))
+    }
+
+    core.mount_root(&Root::of::<DockMotionApp>());
+    let init = core.commit().unwrap();
+    let dock_id = find_test_id(&init, "mobile-bottom-dock");
+    let dock_card_id = init
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::Insert { parent, child, .. } if *parent == dock_id => Some(*child),
+            _ => None,
+        })
+        .expect("expected inner capsule card inside mobile-bottom-dock");
+
+    let hidden_dock = press_node(&mut core, find_test_id(&init, "hide-dock"));
+    let hidden_style = hidden_dock
+        .items
+        .iter()
+        .find_map(|item| match item {
+            MountItem::ViewStyle { id, style } if *id == dock_card_id => Some(style),
+            _ => None,
+        })
+        .expect("expected ViewStyle for hidden dock card");
+    assert_eq!(hidden_style.opacity, 0.0);
+    assert!(
+        !hidden_style.transform.is_identity(),
+        "expected translate_y slide-down when reduce_motion is false"
+    );
+}
+
+#[test]
+fn mobile_shell_primitives_apply_android_safe_area_and_scroll_clearance() {
+    let mut env = Environment::default();
+    env.os = Os::Android;
+    env.idiom = Idiom::Phone;
+    env.window = size(px(390.0), px(844.0));
+    env.safe_area = Edges {
+        top: px(48.0),
+        right: px(8.0),
+        bottom: px(24.0),
+        left: px(32.0),
+    };
+    let mut core = setup_core(MemoryStorage::new(), env);
+
+    #[component]
+    fn AndroidMobileShellApp() -> impl IntoElement {
+        let notices = NoticeCenter::global();
+        view()
+            .flex_1()
+            .relative()
+            .child(mobile_top_bar(
+                text("AndroidTitle"),
+                mobile_touch_icon(icons::SEARCH, "Search", || false, || {}),
+            ))
+            .child(text(move || {
+                format!(
+                    "android:clr={}:or={}:pad={:?}",
+                    bottom_scroll_clearance(),
+                    bottom_scroll_clearance_or(16.0),
+                    page_horizontal_padding(),
+                )
+            }))
+            .child(floating_dock(
+                || true,
+                floating_dock_item(|| true, icons::BOOK_OPEN, "Library", || Some(3), || {}),
+            ))
+            .child(mobile_aware_notice_overlay(&notices, || true))
+    }
+
+    core.mount_root(&Root::of::<AndroidMobileShellApp>());
+    let init = core.commit().unwrap();
+    let texts = texts_of(&init);
+    assert!(texts.iter().any(|t| t == "AndroidTitle"));
+    assert!(texts
+        .iter()
+        .any(|t| t == "android:clr=108:or=108:pad=(32.0, 12.0)"));
 }

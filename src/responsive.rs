@@ -75,6 +75,51 @@ impl SafeInsets {
     }
 }
 
+/// Pure calculation for [`bottom_scroll_clearance_or`], usable outside a reactive runtime.
+pub(crate) fn bottom_scroll_clearance_for(
+    is_mobile: bool,
+    insets: SafeInsets,
+    desktop_fallback: f32,
+) -> f32 {
+    if is_mobile {
+        insets.floating_dock_scroll_clearance()
+    } else {
+        desktop_fallback
+    }
+}
+
+/// Pure calculation for [`page_horizontal_padding`], usable outside a reactive runtime.
+pub(crate) fn page_horizontal_padding_for(is_mobile: bool, insets: SafeInsets) -> (f32, f32) {
+    let base = LayoutMetrics::for_platform(is_mobile).page_padding;
+    insets.horizontal_safe_margin(base)
+}
+
+/// Bottom padding required for scrollable pages so trailing cards/controls
+/// always clear the floating bottom capsule dock on mobile (falling back to
+/// `24.0` on desktop).
+pub fn bottom_scroll_clearance() -> f32 {
+    bottom_scroll_clearance_or(24.0)
+}
+
+/// Bottom padding required for scrollable pages so trailing cards/controls
+/// always clear the floating bottom capsule dock on mobile, or `desktop_fallback`
+/// on desktop.
+pub fn bottom_scroll_clearance_or(desktop_fallback: f32) -> f32 {
+    let mobile = is_mobile_platform();
+    let insets = if mobile {
+        effective_safe_insets()
+    } else {
+        SafeInsets::ZERO
+    };
+    bottom_scroll_clearance_for(mobile, insets, desktop_fallback)
+}
+
+/// Horizontal page padding `(left, right)` that combines [`LayoutMetrics::current().page_padding`]
+/// with landscape display-cutout safe margins from [`effective_safe_insets()`].
+pub fn page_horizontal_padding() -> (f32, f32) {
+    page_horizontal_padding_for(is_mobile_platform(), effective_safe_insets())
+}
+
 /// Reads the live platform safe-area insets with mobile notch / gesture-bar /
 /// rounded-corner safeguards.
 pub fn effective_safe_insets() -> SafeInsets {
@@ -242,5 +287,31 @@ mod tests {
         let (d_cols, d_cw) = desktop.grid_columns_and_width(1080.0);
         assert!(d_cols >= 5);
         assert!((150.0..=210.0).contains(&d_cw));
+    }
+
+    #[test]
+    fn bottom_scroll_clearance_and_page_padding_follow_platform_defaults() {
+        assert_eq!(
+            bottom_scroll_clearance_for(false, SafeInsets::ZERO, 24.0),
+            24.0
+        );
+        assert_eq!(
+            bottom_scroll_clearance_for(false, SafeInsets::ZERO, 16.0),
+            16.0
+        );
+        assert_eq!(
+            page_horizontal_padding_for(false, SafeInsets::ZERO),
+            (20.0, 20.0)
+        );
+
+        let mobile_insets = SafeInsets::compute(true, 48.0, 24.0, 32.0, 0.0);
+        assert_eq!(
+            bottom_scroll_clearance_for(true, mobile_insets, 24.0),
+            24.0 + 10.0 + 74.0
+        );
+        assert_eq!(
+            page_horizontal_padding_for(true, mobile_insets),
+            (32.0, 12.0)
+        );
     }
 }
