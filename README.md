@@ -65,7 +65,7 @@
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.0.0" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.0.1" }
 
 # 本地联调时可临时启用：
 # [patch."https://github.com/Summe-rsnow/Bento.git"]

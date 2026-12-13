@@ -7,6 +7,16 @@ use nsh_core::prelude::*;
 
 use crate::ui::{notice_toast, ValueTone};
 
+/// Screen edge where a floating notice toast is anchored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoticePosition {
+    /// Anchored near the top edge of the window (default; avoids mobile bottom dock & gesture bar).
+    #[default]
+    Top,
+    /// Anchored near the bottom edge of the window.
+    Bottom,
+}
+
 /// Severity tone of a transient toast notice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeTone {
@@ -49,6 +59,7 @@ struct NoticeState {
     repeat_count: u32,
     seq: u64,
     paused: bool,
+    position: NoticePosition,
 }
 
 /// Reactive controller for global or component-scoped floating notice toasts.
@@ -70,6 +81,22 @@ impl NoticeCenter {
         Self {
             state: global::<NoticeState>(),
         }
+    }
+
+    /// Configures the default anchor edge for [`Self::overlay`] in builder style.
+    pub fn with_position(self, position: NoticePosition) -> Self {
+        self.set_position(position);
+        self
+    }
+
+    /// Updates the default anchor edge for [`Self::overlay`].
+    pub fn set_position(&self, position: NoticePosition) {
+        self.state.update(|s| s.position = position);
+    }
+
+    /// Returns the current default anchor edge (defaults to [`NoticePosition::Top`]).
+    pub fn position(&self) -> NoticePosition {
+        self.state.with(|s| s.position)
     }
 
     /// Shows a notice with the given tone, coalescing identical consecutive messages
@@ -183,19 +210,43 @@ impl NoticeCenter {
         });
     }
 
-    /// Renders the bottom-centered floating [`notice_toast`] overlay when `visible()` is true
-    /// and a notice is active, pausing auto-dismiss on pointer hover.
+    /// Renders the floating [`notice_toast`] overlay when `visible()` is true and a notice
+    /// is active, anchored at [`Self::position`] (default [`NoticePosition::Top`]), pausing
+    /// auto-dismiss on pointer hover.
     pub fn overlay(&self, visible: impl Fn() -> bool + Copy + 'static) -> impl IntoElement {
+        let center = *self;
+        self.overlay_with_position(move || center.position(), visible)
+    }
+
+    /// Renders the floating [`notice_toast`] overlay pinned to an explicit [`NoticePosition`]
+    /// without mutating this controller's default position.
+    pub fn overlay_at(
+        &self,
+        position: NoticePosition,
+        visible: impl Fn() -> bool + Copy + 'static,
+    ) -> impl IntoElement {
+        self.overlay_with_position(move || position, visible)
+    }
+
+    fn overlay_with_position(
+        &self,
+        position: impl Fn() -> NoticePosition + Copy + 'static,
+        visible: impl Fn() -> bool + Copy + 'static,
+    ) -> impl IntoElement {
         let center = *self;
         when(
             move || visible() && center.current().is_some(),
             move || {
                 view()
                     .absolute()
-                    .bottom(px(16.0))
-                    .left(px(16.0))
-                    .right(px(16.0))
+                    .inset_0()
+                    .p(px(16.0))
                     .items_center()
+                    .justify_start()
+                    .style_when(
+                        move || position() == NoticePosition::Bottom,
+                        |s| s.justify_end(),
+                    )
                     .z_index(10)
                     .pointer_events(PointerEvents::BoxNone)
                     .child(

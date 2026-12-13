@@ -190,6 +190,16 @@ pub fn shared_element_transition() -> Option<LayoutTransition> {
     }
 }
 
+/// Wraps a `shared_element` node as the sole child of an unclipped slot container.
+///
+/// Prevents `nsh-core`'s `lift_shared` (`set_shared_z`) from emitting `MountItem::Insert`
+/// (restack) on the animating node itself when it has later siblings — which on NSH 0.9.0
+/// Android (`Mounter.insert`) cancels the in-flight `ValueAnimator` at `k = 0` and freezes
+/// the shared element at its source frame.
+pub fn shared_element_slot(child: impl IntoElement) -> View {
+    view().w_full().h_full().child(child)
+}
+
 /// Standard `O` modal dialog entrance motion (`200ms` EaseOut, `0.97 -> 1.0` scale + `6pt` rise).
 /// `Motion::entering` honors NSH `reduce_motion()` natively; callers also gated by
 /// [`is_reduced_motion()`] skip binding when simulated reduction is enabled.

@@ -12,7 +12,7 @@ use crate::motion::{effective_duration, effective_duration_for, is_reduced_motio
 use crate::responsive::effective_safe_insets;
 use crate::ui::{color, focus_ring, svg_icon};
 
-use super::{is_mobile_platform, NoticeCenter};
+use super::{is_mobile_platform, NoticeCenter, NoticePosition};
 
 /// 44pt+ circular touch-target icon button for mobile headers and toolbars.
 ///
@@ -251,10 +251,23 @@ pub fn floating_dock(
         )
 }
 
-/// Wraps [`NoticeCenter::overlay`] with bottom padding matching the floating dock
-/// clearance on mobile (`0.0` on desktop) and `z_index(60)` pass-through pointer events.
+/// Wraps [`NoticeCenter::overlay`] with mobile safe-area clearance matching the active
+/// [`NoticePosition`] (top notch/status-bar inset for [`NoticePosition::Top`], floating dock
+/// clearance for [`NoticePosition::Bottom`]; `0.0` on desktop) and `z_index(60)` pass-through
+/// pointer events.
 pub fn mobile_aware_notice_overlay(
     notices: &NoticeCenter,
+    visible: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    let center = *notices;
+    mobile_aware_notice_overlay_with_position(center, move || center.position(), visible)
+}
+
+/// Same as [`mobile_aware_notice_overlay`], pinned to an explicit [`NoticePosition`] without
+/// changing `notices`'s default position.
+pub fn mobile_aware_notice_overlay_at(
+    notices: &NoticeCenter,
+    position: NoticePosition,
     visible: impl Fn() -> bool + Copy + 'static,
 ) -> impl IntoElement {
     let center = *notices;
@@ -262,8 +275,15 @@ pub fn mobile_aware_notice_overlay(
         .test_id("mobile-aware-notice-overlay")
         .absolute()
         .inset_0()
+        .pt(move || {
+            if is_mobile_platform() && position == NoticePosition::Top {
+                px(effective_safe_insets().top)
+            } else {
+                px(0.0)
+            }
+        })
         .pb(move || {
-            if is_mobile_platform() {
+            if is_mobile_platform() && position == NoticePosition::Bottom {
                 px(effective_safe_insets().floating_dock_scroll_clearance())
             } else {
                 px(0.0)
@@ -271,5 +291,47 @@ pub fn mobile_aware_notice_overlay(
         })
         .z_index(60)
         .pointer_events(PointerEvents::BoxNone)
-        .child(center.overlay(visible))
+        .child(
+            view()
+                .flex_1()
+                .w_full()
+                .relative()
+                .pointer_events(PointerEvents::BoxNone)
+                .child(center.overlay_at(position, visible)),
+        )
+}
+
+fn mobile_aware_notice_overlay_with_position(
+    center: NoticeCenter,
+    position: impl Fn() -> NoticePosition + Copy + 'static,
+    visible: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    view()
+        .test_id("mobile-aware-notice-overlay")
+        .absolute()
+        .inset_0()
+        .pt(move || {
+            if is_mobile_platform() && position() == NoticePosition::Top {
+                px(effective_safe_insets().top)
+            } else {
+                px(0.0)
+            }
+        })
+        .pb(move || {
+            if is_mobile_platform() && position() == NoticePosition::Bottom {
+                px(effective_safe_insets().floating_dock_scroll_clearance())
+            } else {
+                px(0.0)
+            }
+        })
+        .z_index(60)
+        .pointer_events(PointerEvents::BoxNone)
+        .child(
+            view()
+                .flex_1()
+                .w_full()
+                .relative()
+                .pointer_events(PointerEvents::BoxNone)
+                .child(center.overlay(visible)),
+        )
 }
