@@ -22,18 +22,18 @@
 
 ## 🍱 家族工具集
 
-> 家族工具清单统一在此维护（**Bento** 已升级至 **NSH `0.9.0` + `v2.0.0`**，其余应用正陆续跟进迁移），右侧徽章自动同步自 GitHub Releases / Tags。
+> 家族工具清单统一在此维护，版本徽章自动同步自 GitHub Releases / Tags。
 
-| 工具 | 基线版本 | 平台 | Release / Tag | 仓库 | 定位 |
-|---|---|---|---|---|---|
-| **Bento** | `v2.0.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面/移动端壳基础设施 |
-| **Mochi** | `v1.3.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Mochi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mochi/tags) | [Summe-rsnow/Mochi](https://github.com/Summe-rsnow/Mochi) | 共享漫画与小说阅读领域引擎（分页、繁简转换、图片 LRU 与沉浸阅读器 UI） |
-| **Wonton** | `v1.6.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
-| **Sundae** | `v1.4.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
-| **Ramen** | `v1.4.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Ramen?style=flat-square&label=&color=f97316)](https://github.com/Summe-rsnow/Ramen/releases) | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | Windows 毫秒级 NTFS 全盘文件极速搜索工具 |
-| **Mango** | `v1.5.0` | 桌面 & Android | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Mango?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mango/releases) | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画与小说阅读器 |
-| **Matcha** | `v1.5.0` | 桌面 & Android | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Matcha?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Matcha/releases) | [Summe-rsnow/Matcha](https://github.com/Summe-rsnow/Matcha) | 轻量纯净原生在线漫画与轻小说阅读器 |
-| **Baozi** | `v1.1.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Baozi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Baozi/releases) | [Summe-rsnow/Baozi](https://github.com/Summe-rsnow/Baozi) | 轻量原生 Steam 加速、脚本注入、账号切换与自动挂卡工具 |
+| 工具 | 平台 | Release / Tag | 仓库 | 定位 |
+|---|---|---|---|---|
+| **Bento** | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面/移动端壳基础设施 |
+| **Mochi** | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Mochi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mochi/tags) | [Summe-rsnow/Mochi](https://github.com/Summe-rsnow/Mochi) | 共享漫画与小说阅读领域引擎（分页、繁简转换、图片 LRU 与沉浸阅读器 UI） |
+| **Wonton** | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
+| **Sundae** | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
+| **Ramen** | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Ramen?style=flat-square&label=&color=f97316)](https://github.com/Summe-rsnow/Ramen/releases) | [Summe-rsnow/Ramen](https://github.com/Summe-rsnow/Ramen) | Windows 毫秒级 NTFS 全盘文件极速搜索工具 |
+| **Mango** | 桌面 & Android | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Mango?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mango/releases) | [Summe-rsnow/Mango](https://github.com/Summe-rsnow/Mango) | 轻量高性能原生本地漫画与小说阅读器 |
+| **Matcha** | 桌面 & Android | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Matcha?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Matcha/releases) | [Summe-rsnow/Matcha](https://github.com/Summe-rsnow/Matcha) | 轻量纯净原生在线漫画与轻小说阅读器 |
+| **Baozi** | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Baozi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Baozi/releases) | [Summe-rsnow/Baozi](https://github.com/Summe-rsnow/Baozi) | 轻量原生 Steam 加速、脚本注入、账号切换与自动挂卡工具 |
 
 ---
 
