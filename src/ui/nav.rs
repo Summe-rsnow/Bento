@@ -3,8 +3,12 @@
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
-use super::icons::svg_icon;
-use super::{focus_ring, radius, MOTION_FAST_MS};
+use super::icons::{self, svg_icon};
+use super::{focus_ring, radius_tier, RadiusTier};
+use crate::motion::{
+    effective_duration_for, effective_scale, is_reduced_motion, MotionToken, PRESS_ICON_SCALE,
+    PRESS_SCALE,
+};
 
 /// A desktop sidebar navigation item with icon, label, and optional reactive count badge.
 pub fn sidebar_nav_item(
@@ -37,7 +41,7 @@ pub fn sidebar_nav_item_reactive(
         .flex_row()
         .items_center()
         .gap_2()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Md))
         .style_when(selected, |s| s.bg(move || theme().accent))
         .hover(move |s| {
             s.bg(move || {
@@ -48,11 +52,22 @@ pub fn sidebar_nav_item_reactive(
                 }
             })
         })
-        .active(|s| s.scale(0.98))
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
-        .child(svg_icon(icon_markup, 15.0, move || {
+        .child(
+            view()
+                .w(px(3.0))
+                .h(move || px(if selected() { 16.0 } else { 8.0 }))
+                .rounded_full()
+                .flex_shrink_0()
+                .bg(move || theme().primary)
+                .opacity(move || if selected() { 1.0_f32 } else { 0.0_f32 })
+                .transition()
+                .ease_in_out()
+                .duration(move || effective_duration_for(MotionToken::Selection)),
+        )
+        .child(svg_icon(icon_markup, 16.0, move || {
             if selected() {
                 theme().accent_foreground
             } else {
@@ -118,14 +133,26 @@ pub fn filter_chip(
     label: impl IntoReactive<SharedString>,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
+    filter_chip_with_count(selected, label, || None, on_press)
+}
+
+/// Variant of [`filter_chip`] with a `.tabular_nums()` count badge and leading check indicator.
+pub fn filter_chip_with_count(
+    selected: impl Fn() -> bool + Copy + 'static,
+    label: impl IntoReactive<SharedString>,
+    count: impl Fn() -> Option<usize> + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
     button()
         .on_press(on_press)
         .selected(selected)
-        .h(px(26.0))
+        .h(px(28.0))
         .px(px(10.0))
         .flex_shrink_0()
+        .flex_row()
         .items_center()
         .justify_center()
+        .gap_1p5()
         .rounded_full()
         .border_1()
         .border_color(move || if selected() { theme().primary } else { theme().border })
@@ -145,10 +172,14 @@ pub fn filter_chip(
                 }
             })
         })
-        .active(|s| s.scale(0.97))
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
+        .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
+        .transition()
+        .ease_out()
+        .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
+        .child(when(selected, || {
+            svg_icon(icons::CHECK, 12.0, move || theme().primary)
+        }))
         .child(
             text(label)
                 .text_xs()
@@ -161,6 +192,21 @@ pub fn filter_chip(
                     }
                 }),
         )
+        .child(when(
+            move || count().is_some(),
+            move || {
+                text(move || count().map(|n| n.to_string()).unwrap_or_default())
+                    .text_xs()
+                    .tabular_nums()
+                    .text_color(move || {
+                        if selected() {
+                            theme().primary
+                        } else {
+                            theme().muted_foreground
+                        }
+                    })
+            },
+        ))
 }
 
 /// A mobile bottom-bar navigation tab with 48dp+ touch target, active pill indicator,
@@ -185,9 +231,9 @@ pub fn bottom_nav_item(
         .items_center()
         .justify_center()
         .gap(px(3.0))
-        .active(|s| s.scale(0.95))
+        .active(|s| s.scale(move || effective_scale(PRESS_ICON_SCALE)))
         .transition_transform()
-        .duration(MOTION_FAST_MS)
+        .duration(move || effective_duration_for(MotionToken::Press))
         .focus_visible(focus_ring)
         .child(
             view()
@@ -197,7 +243,16 @@ pub fn bottom_nav_item(
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .style_when(selected, |s| s.bg(move || theme().accent))
+                .bg(move || {
+                    if selected() {
+                        theme().accent
+                    } else {
+                        theme().background.opacity(0.0)
+                    }
+                })
+                .transition_colors()
+                .ease_in_out()
+                .duration(move || effective_duration_for(MotionToken::Selection))
                 .child(svg_icon(icon_markup, 18.0, move || {
                     if selected() {
                         theme().primary
@@ -205,6 +260,7 @@ pub fn bottom_nav_item(
                         theme().muted_foreground
                     }
                 }))
+                .style_when(move || !is_reduced_motion() && selected(), |s| s.scale(1.0_f32))
                 .child(when(
                     move || badge_count().is_some_and(|n| n > 0),
                     move || {

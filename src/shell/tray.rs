@@ -153,6 +153,7 @@ pub fn confirm_close_dialog(
                     .gap_1()
                     .child(
                         text(move || i18n::close_dialog_title(bento_locale(), app_name))
+                            .role(AccessibilityRole::Header)
                             .text_base()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(move || theme().foreground),

@@ -10,12 +10,16 @@ use crate::shell::{CloseBehavior, NoticeCenter};
 use crate::theme_accent::{normalize_hex, ACCENT_PRESETS};
 
 use super::button::{action_sm, segmented_text_group, segmented_text_item, ButtonKind};
-use super::icons;
+use super::icons::{self, svg_icon};
 use super::input::{radio_option_labeled, text_field};
 use super::surface::section_header;
-use super::{focus_ring, MOTION_FAST_MS};
+use super::{focus_ring, radius_tier, RadiusTier};
+use crate::motion::{
+    effective_duration_for, effective_scale, is_reduced_motion, MotionToken, PRESS_SCALE,
+};
 
 /// A two-column setting row with title & description on the left and a control on the right.
+/// Automatically stacks vertically in narrow containers (`min_w(220pt)` text column + `flex_wrap`).
 pub fn setting_row(
     title: impl IntoReactive<SharedString>,
     description: impl IntoReactive<SharedString>,
@@ -24,10 +28,54 @@ pub fn setting_row(
     view()
         .w_full()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .justify_between()
         .gap_4()
         .py_1()
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(220.0))
+                .gap(px(2.0))
+                .child(
+                    text(title)
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    text(description)
+                        .text_xs()
+                        .text_color(move || theme().muted_foreground),
+                ),
+        )
+        .child(view().flex_shrink_0().child(control))
+}
+
+/// Clickable setting row with `H` hover wash, `focus_ring`, optional trailing value text,
+/// and a leading chevron indicator (`§04 G01`).
+pub fn setting_row_action(
+    title: impl IntoReactive<SharedString>,
+    description: impl IntoReactive<SharedString>,
+    value_label: Option<impl IntoReactive<SharedString>>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let mut row = base_button()
+        .on_press(on_press)
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .px_2p5()
+        .py_2()
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .hover(|s| s.bg(move || theme().accent))
+        .active(|s| s.bg(move || theme().muted))
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .focus_visible(focus_ring)
         .child(
             view()
                 .flex_1()
@@ -44,8 +92,19 @@ pub fn setting_row(
                         .text_xs()
                         .text_color(move || theme().muted_foreground),
                 ),
-        )
-        .child(view().flex_shrink_0().child(control))
+        );
+    let mut trailing = view().flex_shrink_0().flex_row().items_center().gap_1p5();
+    if let Some(val) = value_label {
+        trailing = trailing.child(
+            text(val)
+                .text_xs()
+                .text_color(move || theme().muted_foreground),
+        );
+    }
+    row = row.child(trailing.child(svg_icon(icons::CHEVRON_RIGHT, 14.0, move || {
+        theme().muted_foreground
+    })));
+    row
 }
 
 /// A section heading preceded by a 16pt semantic primary-tinted SVG icon.
@@ -81,7 +140,7 @@ pub fn close_behavior_selector(
 }
 
 /// Stacked 3-option radio group (`Ask` / `Tray` / `Exit`) with localized descriptions
-/// for [`CloseBehavior`].
+/// and arrow-key navigation for [`CloseBehavior`].
 pub fn close_behavior_radio_group(
     current: impl Fn() -> CloseBehavior + Copy + 'static,
     on_change: impl Fn(CloseBehavior) + Copy + 'static,
@@ -97,11 +156,34 @@ pub fn close_behavior_radio_group(
         )
     };
     view()
+        .role(AccessibilityRole::Radiogroup)
         .w_full()
         .gap_2()
+        .on_key_down(move |ev: &KeyEvent| {
+            let step: isize = match ev.key.as_str() {
+                "ArrowDown" | "ArrowRight" => 1,
+                "ArrowUp" | "ArrowLeft" => -1,
+                _ => return,
+            };
+            let order = [CloseBehavior::Ask, CloseBehavior::Tray, CloseBehavior::Exit];
+            let cur_idx = order.iter().position(|b| *b == current()).unwrap_or(0) as isize;
+            let next_idx = (cur_idx + step).rem_euclid(order.len() as isize) as usize;
+            on_change(order[next_idx]);
+        })
         .child(option(CloseBehavior::Ask, CopyKey::CloseBehaviorAskDesc))
         .child(option(CloseBehavior::Tray, CopyKey::CloseBehaviorTrayDesc))
         .child(option(CloseBehavior::Exit, CopyKey::CloseBehaviorExitDesc))
+}
+
+/// Adaptive [`CloseBehavior`] picker rendering inline segments on wide layouts and a stacked
+/// radio group when `compact()` is true (`§04 G03`).
+pub fn close_behavior_picker(
+    compact: impl Fn() -> bool + Copy + 'static,
+    current: impl Fn() -> CloseBehavior + Copy + 'static,
+    on_change: impl Fn(CloseBehavior) + Copy + 'static,
+) -> impl IntoElement {
+    when(compact, move || close_behavior_radio_group(current, on_change))
+        .otherwise(move || close_behavior_selector(current, on_change))
 }
 
 fn accent_chip(
@@ -112,7 +194,7 @@ fn accent_chip(
 ) -> impl IntoElement {
     let label = label.into_reactive();
     let a11y_label = label.clone().map(Some);
-    let mut btn = base_button()
+    let btn = base_button()
         .on_press(on_press)
         .selected(active)
         .accessibility_label(a11y_label)
@@ -146,25 +228,37 @@ fn accent_chip(
                 }
             })
         })
-        .transition_transform()
-        .duration(move || if reduce_motion() { 0.0 } else { MOTION_FAST_MS })
+        .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
+        .transition()
+        .ease_in_out()
+        .duration(move || effective_duration_for(MotionToken::Selection))
         .focus_visible(focus_ring);
-    if !reduce_motion() {
-        btn = btn.active(|s| s.scale(0.97));
-    }
-    btn.child(view().w(px(12.0)).h(px(12.0)).rounded_full().bg(dot_color))
-        .child(
-            text(label)
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || {
-                    if active() {
-                        theme().accent_foreground
-                    } else {
-                        theme().foreground
-                    }
-                }),
-        )
+    btn.child(
+        view()
+            .w(px(14.0))
+            .h(px(14.0))
+            .rounded_full()
+            .bg(dot_color)
+            .items_center()
+            .justify_center()
+            .style_when(active, |s| s.border_1().border_color(move || theme().ring))
+            .child(when(active, || {
+                svg_icon(icons::CHECK, 9.0, move || theme().primary_foreground)
+            })),
+    )
+    .child(
+        text(label)
+            .text_xs()
+            .style_when(move || !is_reduced_motion(), |s| s.transition_colors())
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || {
+                if active() {
+                    theme().accent_foreground
+                } else {
+                    theme().foreground
+                }
+            }),
+    )
 }
 
 /// Shared accent color preset chips + custom `#RRGGBB` Hex picker backed by

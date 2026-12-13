@@ -1,4 +1,4 @@
-//! Dynamic theme accent color switcher built on NSH 0.8.0 `Tokens`.
+//! Dynamic theme accent color switcher built on NSH 0.9.0 `Tokens`.
 //!
 //! Provides curated accent presets plus custom `#RRGGBB` Hex parsing,
 //! automatically deriving a full, cohesive, contrast-safe Light & Dark palette
@@ -7,6 +7,55 @@
 
 use nsh_core::color::Hsla;
 use nsh_core::element::{set_tokens, AdaptiveColor, Tokens};
+
+/// Canonical 31 semantic color keys required in every Bento-compatible `theme.json`.
+pub const REQUIRED_THEME_KEYS: &[&str] = &[
+    "background",
+    "foreground",
+    "card",
+    "card-foreground",
+    "popover",
+    "popover-foreground",
+    "primary",
+    "primary-foreground",
+    "secondary",
+    "secondary-foreground",
+    "muted",
+    "muted-foreground",
+    "accent",
+    "accent-foreground",
+    "destructive",
+    "destructive-foreground",
+    "border",
+    "input",
+    "ring",
+    "success",
+    "warning",
+    "info",
+    "sidebar",
+    "sidebar-foreground",
+    "sidebar-border",
+    "sidebar-accent",
+    "sidebar-accent-foreground",
+    "terminal",
+    "terminal-foreground",
+    "terminal-border",
+    "scrim",
+];
+
+/// Validates that `tokens` defines every key in [`REQUIRED_THEME_KEYS`].
+pub fn validate_theme_keys(tokens: &Tokens) -> Result<(), String> {
+    let missing: Vec<&'static str> = REQUIRED_THEME_KEYS
+        .iter()
+        .copied()
+        .filter(|key| tokens.color(key).is_none())
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("missing required theme keys: {}", missing.join(", ")))
+    }
+}
 
 /// A curated theme accent color preset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,13 +355,117 @@ mod tests {
         let base = crate::DEFAULT_THEME_JSON;
         for preset in ACCENT_PRESETS {
             let tokens = build_tokens_with_accent(base, preset.id).expect("preset builds");
+            validate_theme_keys(&tokens).expect("all required keys present");
             assert!(tokens.color("primary").is_some());
             assert!(tokens.color("ring").is_some());
             assert!(tokens.color("accent").is_some());
         }
         let custom = build_tokens_with_accent(base, "#e11d48").expect("custom hex builds");
-        assert!(custom.color("primary").is_some());
+        validate_theme_keys(&custom).expect("custom hex has all required keys");
         assert!(build_tokens_with_accent(base, "default").is_ok());
         assert!(build_tokens_with_accent(base, "not-a-color").is_err());
+    }
+
+    fn blend_over(bg: Hsla, fg: Hsla) -> Hsla {
+        Hsla::from(bg.to_rgb().blend(fg.to_rgb()))
+    }
+
+    fn assert_theme_parity_and_contrast(label: &str, tokens: &Tokens) {
+        validate_theme_keys(tokens).unwrap_or_else(|e| panic!("{label}: {e}"));
+
+        let color_of = |key: &str| {
+            tokens
+                .color(key)
+                .unwrap_or_else(|| panic!("{label}: missing key {key}"))
+        };
+
+        let body_pairs = [
+            ("foreground", "background", 4.5_f32),
+            ("card-foreground", "card", 4.5),
+            ("popover-foreground", "popover", 4.5),
+            ("primary-foreground", "primary", 4.5),
+            ("accent-foreground", "accent", 4.5),
+            ("secondary-foreground", "secondary", 4.5),
+            ("sidebar-foreground", "sidebar", 4.5),
+            ("sidebar-accent-foreground", "sidebar-accent", 4.5),
+            ("destructive-foreground", "destructive", 4.5),
+            ("terminal-foreground", "terminal", 4.5),
+            ("muted-foreground", "background", 4.5),
+            ("muted-foreground", "card", 4.5),
+        ];
+
+        for (fg_key, bg_key, min_ratio) in body_pairs {
+            let fg = color_of(fg_key);
+            let bg = color_of(bg_key);
+            let light_ratio = fg.light.contrast_ratio(bg.light);
+            assert!(
+                light_ratio >= min_ratio,
+                "{label} light {fg_key}/{bg_key} contrast {light_ratio:.2} < {min_ratio}"
+            );
+            let dark_ratio = fg.dark.contrast_ratio(bg.dark);
+            assert!(
+                dark_ratio >= min_ratio,
+                "{label} dark {fg_key}/{bg_key} contrast {dark_ratio:.2} < {min_ratio}"
+            );
+        }
+
+        // Focus ring and status tones against background + alpha-composited status_badge surface.
+        let bg = color_of("background");
+        for key in ["destructive", "ring", "success", "warning", "info"] {
+            let c = color_of(key);
+            let light_bg_ratio = c.light.contrast_ratio(bg.light);
+            let dark_bg_ratio = c.dark.contrast_ratio(bg.dark);
+            assert!(
+                light_bg_ratio >= 3.0,
+                "{label} light {key}/background contrast {light_bg_ratio:.2} < 3.0"
+            );
+            assert!(
+                dark_bg_ratio >= 3.0,
+                "{label} dark {key}/background contrast {dark_bg_ratio:.2} < 3.0"
+            );
+        }
+
+        for key in ["destructive", "success", "warning", "info"] {
+            let c = color_of(key);
+            let badge_light = blend_over(bg.light, c.light.opacity(0.16));
+            let badge_dark = blend_over(bg.dark, c.dark.opacity(0.16));
+            assert!(
+                c.light.contrast_ratio(badge_light) >= 3.0,
+                "{label} light status_badge({key}) contrast {:.2} < 3.0",
+                c.light.contrast_ratio(badge_light)
+            );
+            assert!(
+                c.dark.contrast_ratio(badge_dark) >= 3.0,
+                "{label} dark status_badge({key}) contrast {:.2} < 3.0",
+                c.dark.contrast_ratio(badge_dark)
+            );
+        }
+    }
+
+    #[test]
+    fn six_themes_and_accent_presets_satisfy_key_parity_and_wcag_contrast() {
+        // 1. Default Bento / Ramen / Sundae / Wonton / Baozi / Mango shared base palette
+        let default_tokens = build_tokens_with_accent(crate::DEFAULT_THEME_JSON, "default").unwrap();
+        assert_theme_parity_and_contrast("bento-default", &default_tokens);
+
+        // 2. Matcha-style green theme palette (verified against Matcha's 31 base keys)
+        let matcha_base = crate::DEFAULT_THEME_JSON
+            .replace("#1a73e8", "#16803c")
+            .replace("#8ab4f8", "#52c97a")
+            .replace("#062e6f", "#062912");
+        let matcha_tokens = build_tokens_with_accent(&matcha_base, "default").unwrap();
+        assert_theme_parity_and_contrast("matcha-base", &matcha_tokens);
+
+        // 3. All 6 ACCENT_PRESETS over base theme
+        for preset in ACCENT_PRESETS {
+            let tokens = build_tokens_with_accent(crate::DEFAULT_THEME_JSON, preset.id).unwrap();
+            assert_theme_parity_and_contrast(preset.id, &tokens);
+        }
+
+        // 4. Custom #RRGGBB accents
+        for custom_hex in ["#e11d48", "#16803c", "#334155"] {
+            let tokens = build_tokens_with_accent(crate::DEFAULT_THEME_JSON, custom_hex).unwrap();
+            assert_theme_parity_and_contrast(custom_hex, &tokens);
+        }
     }
 }

@@ -6,6 +6,8 @@ pub mod drag_list;
 pub mod format;
 pub mod hotkey;
 pub mod i18n;
+pub mod keymap;
+pub mod motion;
 pub mod notifications;
 pub mod responsive;
 pub mod shell;

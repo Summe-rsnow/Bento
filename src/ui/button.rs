@@ -4,8 +4,58 @@ use nsh_base::{button as base_button, link, theme, tooltip};
 use nsh_core::element::IntoTooltip;
 use nsh_core::prelude::*;
 
-use super::icons::svg_icon;
-use super::{color, focus_ring, radius, MOTION_FAST_MS, MOTION_INSTANT_MS};
+use super::icons::{self, svg_icon};
+use super::{color, concentric_radius, focus_ring, radius_tier, RadiusTier};
+use crate::motion::{
+    effective_duration_for, effective_scale, is_reduced_motion, MotionToken, PRESS_ICON_SCALE,
+    PRESS_SCALE, TOOLTIP_INTENT_DELAY_MS,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ActionSize {
+    Compact,
+    Standard,
+    Large,
+}
+
+impl ActionSize {
+    const fn height(self) -> f32 {
+        match self {
+            Self::Compact => 28.0,
+            Self::Standard => 34.0,
+            Self::Large => 40.0,
+        }
+    }
+
+    const fn px_pad(self) -> f32 {
+        match self {
+            Self::Compact => 10.0,
+            Self::Standard => 12.0,
+            Self::Large => 16.0,
+        }
+    }
+
+    const fn gap(self) -> f32 {
+        match self {
+            Self::Compact => 4.0,
+            Self::Standard | Self::Large => 6.0,
+        }
+    }
+
+    const fn icon_size(self) -> f32 {
+        match self {
+            Self::Compact => 14.0,
+            Self::Standard | Self::Large => 16.0,
+        }
+    }
+
+    fn radius_tier(self) -> RadiusTier {
+        match self {
+            Self::Compact => RadiusTier::Sm,
+            Self::Standard | Self::Large => RadiusTier::Md,
+        }
+    }
+}
 
 /// Semantic button emphasis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,56 +98,119 @@ pub fn button(
     action(kind, label, on_press)
 }
 
-/// A labeled action button (32pt desktop scale), enabled.
+/// A labeled action button (34pt desktop standard scale), enabled.
 pub fn action(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    build_action(kind, label, None, false, || false, || false, on_press)
+    build_action(
+        kind,
+        label,
+        None,
+        ActionSize::Standard,
+        false,
+        || false,
+        || false,
+        on_press,
+    )
 }
 
-/// A labeled action button (32pt desktop scale), disabled while `disabled` reads true.
+/// A labeled action button (34pt desktop standard scale), disabled while `disabled` reads true.
 pub fn action_disabled(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
     disabled: impl Fn() -> bool + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    build_action(kind, label, None, false, disabled, || false, on_press)
+    build_action(
+        kind,
+        label,
+        None,
+        ActionSize::Standard,
+        false,
+        disabled,
+        || false,
+        on_press,
+    )
 }
 
-/// A labeled action button (32pt desktop scale) that marks itself busy for screen readers
-/// and disables activation while `busy` reads true.
+/// A labeled action button (34pt desktop standard scale) that marks itself busy for screen readers,
+/// renders an inline busy spinner (`B` / static under `reduce_motion()`), and disables activation while `busy` reads true.
 pub fn action_busy(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
     busy: impl Fn() -> bool + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    build_action(kind, label, None, false, busy, busy, on_press)
+    build_action(
+        kind,
+        label,
+        None,
+        ActionSize::Standard,
+        true,
+        busy,
+        busy,
+        on_press,
+    )
 }
 
-/// A compact labeled action button (26pt row scale), enabled.
+/// A compact labeled action button (28pt row/toolbar compact scale), enabled.
 pub fn action_sm(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    build_action(kind, label, None, true, || false, || false, on_press)
+    build_action(
+        kind,
+        label,
+        None,
+        ActionSize::Compact,
+        false,
+        || false,
+        || false,
+        on_press,
+    )
 }
 
-/// A compact labeled action button (26pt row scale), disabled while `disabled` reads true.
+/// A compact labeled action button (28pt row/toolbar compact scale), disabled while `disabled` reads true.
 pub fn action_sm_disabled(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
     disabled: impl Fn() -> bool + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    build_action(kind, label, None, true, disabled, || false, on_press)
+    build_action(
+        kind,
+        label,
+        None,
+        ActionSize::Compact,
+        false,
+        disabled,
+        || false,
+        on_press,
+    )
 }
 
-/// A labeled action button with a leading 14pt SVG icon.
+/// An emphasized labeled action button (40pt desktop emphasized scale), enabled.
+pub fn action_lg(
+    kind: ButtonKind,
+    label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    build_action(
+        kind,
+        label,
+        None,
+        ActionSize::Large,
+        false,
+        || false,
+        || false,
+        on_press,
+    )
+}
+
+/// A labeled action button with a leading 16pt SVG icon.
 pub fn action_with_icon(
     kind: ButtonKind,
     icon_markup: &'static str,
@@ -109,6 +222,7 @@ pub fn action_with_icon(
         kind,
         label,
         Some(icon_markup),
+        ActionSize::Standard,
         false,
         disabled,
         || false,
@@ -116,49 +230,74 @@ pub fn action_with_icon(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_action(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
     icon_markup: Option<&'static str>,
-    compact: bool,
+    size: ActionSize,
+    show_busy_spinner: bool,
     disabled: impl Fn() -> bool + 'static,
-    busy: impl Fn() -> bool + 'static,
+    busy: impl Fn() -> bool + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     let element = base_button()
         .on_press(on_press)
         .disabled(disabled)
         .busy(busy)
-        .h(px(if compact { 26.0 } else { 32.0 }))
-        .px(px(if compact { 10.0 } else { 12.0 }))
+        .h(px(size.height()))
+        .px(px(size.px_pad()))
         .flex_row()
         .items_center()
         .justify_center()
-        .gap(px(if compact { 4.0 } else { 6.0 }))
-        .rounded(radius)
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
-        .active(|s| s.scale(0.97))
+        .gap(px(size.gap()))
+        .rounded(move || radius_tier(size.radius_tier()))
+        .transition()
+        .ease_out()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
         .focus_visible(focus_ring)
-        .disabled_style(|s| s.opacity(0.4));
+        .disabled_style(|s| s.opacity(0.45));
 
+    let compact = size == ActionSize::Compact;
+    let emphasized = size == ActionSize::Large;
     let label_view = |fg: fn() -> AdaptiveColor, medium: bool| {
         let t = text(label).text_color(fg);
         let t = if compact { t.text_xs() } else { t.text_sm() };
-        if medium {
+        if emphasized {
+            t.font_weight(FontWeight::SEMIBOLD)
+        } else if medium {
             t.font_weight(FontWeight::MEDIUM)
         } else {
             t
         }
     };
-    let icon_size = if compact { 12.0 } else { 14.0 };
+    let icon_size = size.icon_size();
+
+    let leading_slot = move |fg: fn() -> AdaptiveColor| {
+        if show_busy_spinner {
+            Some(
+                when(busy, move || {
+                    view()
+                        .size(px(icon_size))
+                        .items_center()
+                        .justify_center()
+                        .style_when(move || !is_reduced_motion(), |s| s.animate_spin())
+                        .child(svg_icon(icons::ROTATE_CW, icon_size, fg))
+                })
+                .into_element(),
+            )
+        } else {
+            icon_markup.map(|m| svg_icon(m, icon_size, fg).into_element())
+        }
+    };
 
     match kind {
         ButtonKind::Primary => element
             .bg(move || theme().primary)
             .hover(|s| s.opacity(0.9))
             .active(|s| s.opacity(0.85))
-            .child(icon_markup.map(|m| svg_icon(m, icon_size, || theme().primary_foreground)))
+            .child(leading_slot(|| theme().primary_foreground))
             .child(label_view(|| theme().primary_foreground, true)),
         ButtonKind::Secondary => element
             .border_1()
@@ -166,18 +305,18 @@ fn build_action(
             .bg(move || theme().background)
             .hover(|s| s.bg(move || theme().accent))
             .active(|s| s.bg(move || theme().muted))
-            .child(icon_markup.map(|m| svg_icon(m, icon_size, || theme().foreground)))
+            .child(leading_slot(|| theme().foreground))
             .child(label_view(|| theme().foreground, false)),
         ButtonKind::Ghost => element
             .hover(|s| s.bg(move || theme().accent))
             .active(|s| s.bg(move || theme().muted))
-            .child(icon_markup.map(|m| svg_icon(m, icon_size, || theme().muted_foreground)))
+            .child(leading_slot(|| theme().muted_foreground))
             .child(label_view(|| theme().muted_foreground, false)),
         ButtonKind::Destructive => element
             .bg(move || theme().destructive)
             .hover(|s| s.opacity(0.9))
             .active(|s| s.opacity(0.85))
-            .child(icon_markup.map(|m| svg_icon(m, icon_size, || color("destructive-foreground"))))
+            .child(leading_slot(|| color("destructive-foreground")))
             .child(label_view(|| color("destructive-foreground"), true)),
     }
 }
@@ -186,16 +325,24 @@ fn build_action(
 /// subtle fade/scale entrance/exit motion (automatically skipped when `reduce_motion` is set).
 pub fn hint_tooltip(label: impl IntoReactive<SharedString>) -> impl IntoTooltip {
     tooltip()
-        .delay(250.0)
+        .delay(TOOLTIP_INTENT_DELAY_MS)
+        .margin(px(8.0))
         .transition_all()
-        .duration(MOTION_INSTANT_MS)
-        .starting_style(|s| s.opacity(0.0).scale(0.95))
-        .ending_style(|s| s.opacity(0.0).scale(0.95))
+        .duration(move || effective_duration_for(MotionToken::OverlayExit))
+        .starting_style(|s| {
+            s.opacity(move || if is_reduced_motion() { 1.0_f32 } else { 0.0_f32 })
+                .scale(move || if is_reduced_motion() { 1.0_f32 } else { 0.96_f32 })
+        })
+        .ending_style(|s| {
+            s.opacity(move || if is_reduced_motion() { 1.0_f32 } else { 0.0_f32 })
+                .scale(move || if is_reduced_motion() { 1.0_f32 } else { 0.96_f32 })
+        })
         .child(
             view()
-                .px_2()
+                .max_w(px(260.0))
+                .px_2p5()
                 .py_1()
-                .rounded(radius)
+                .rounded(move || radius_tier(RadiusTier::Md))
                 .border_1()
                 .border_color(move || theme().border)
                 .bg(move || theme().popover)
@@ -270,7 +417,7 @@ pub fn icon_action_spinning_with_tip<M>(
         IconKind::Primary
         | IconKind::Secondary
         | IconKind::ToolbarDanger
-        | IconKind::ToolbarLaunch => 15.0,
+        | IconKind::ToolbarLaunch => 16.0,
         IconKind::Launch | IconKind::Subtle | IconKind::Danger => 14.0,
     };
     let render_icon = move |color_fn: fn() -> AdaptiveColor| {
@@ -278,7 +425,7 @@ pub fn icon_action_spinning_with_tip<M>(
             .size(px(icon_size))
             .items_center()
             .justify_center()
-            .style_when(spinning, |s| s.animate_spin())
+            .style_when(move || spinning() && !is_reduced_motion(), |s| s.animate_spin())
             .child(svg_icon(markup, icon_size, color_fn))
     };
     let base = base_button()
@@ -290,12 +437,19 @@ pub fn icon_action_spinning_with_tip<M>(
         .h(px(size))
         .items_center()
         .justify_center()
-        .rounded(radius)
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
-        .active(|s| s.scale(0.94))
+        .rounded(move || {
+            if size <= 28.0 {
+                radius_tier(RadiusTier::Sm)
+            } else {
+                radius_tier(RadiusTier::Md)
+            }
+        })
+        .transition()
+        .ease_out()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .active(|s| s.scale(move || effective_scale(PRESS_ICON_SCALE)))
         .focus_visible(focus_ring)
-        .disabled_style(|s| s.opacity(0.4));
+        .disabled_style(|s| s.opacity(0.45));
 
     let styled = match kind {
         IconKind::Primary => base
@@ -315,11 +469,11 @@ pub fn icon_action_spinning_with_tip<M>(
             .border_color(move || theme().border)
             .bg(move || theme().background)
             .hover(|s| {
-                s.bg(move || theme().accent)
+                s.bg(move || theme().destructive.opacity(0.12))
                     .border_color(move || theme().destructive)
             })
-            .active(|s| s.bg(move || theme().muted))
-            .child(render_icon(|| theme().destructive)),
+            .active(|s| s.bg(move || theme().destructive.opacity(0.18)))
+            .child(render_icon(|| theme().destructive.opacity(0.85))),
         IconKind::ToolbarLaunch | IconKind::Launch => base
             .border_1()
             .border_color(move || theme().border)
@@ -332,9 +486,9 @@ pub fn icon_action_spinning_with_tip<M>(
             .active(|s| s.bg(move || theme().muted))
             .child(render_icon(|| theme().muted_foreground)),
         IconKind::Danger => base
-            .hover(|s| s.bg(move || theme().muted))
-            .active(|s| s.bg(move || theme().accent))
-            .child(render_icon(|| theme().destructive)),
+            .hover(|s| s.bg(move || theme().destructive.opacity(0.12)))
+            .active(|s| s.bg(move || theme().destructive.opacity(0.18)))
+            .child(render_icon(|| theme().muted_foreground)),
     };
 
     view()
@@ -375,12 +529,13 @@ pub fn segmented_icon_reactive(
                 .h(px(24.0))
                 .items_center()
                 .justify_center()
-                .rounded(px(6.0))
+                .rounded(move || px(concentric_radius(theme().radius.0, 2.0)))
                 .style_when(active, |s| s.bg(move || theme().accent))
                 .hover(|s| s.bg(move || theme().secondary))
-                .active(|s| s.scale(0.95))
-                .transition_transform()
-                .duration(MOTION_FAST_MS)
+                .active(|s| s.scale(move || effective_scale(PRESS_ICON_SCALE)))
+                .transition()
+                .ease_in_out()
+                .duration(move || effective_duration_for(MotionToken::Selection))
                 .focus_visible(focus_ring)
                 .child(svg_icon(markup, 14.0, move || {
                     if active() {
@@ -399,7 +554,7 @@ pub fn segmented_text_group() -> View {
         .items_center()
         .gap(px(2.0))
         .p(px(2.0))
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().muted)
@@ -411,15 +566,26 @@ pub fn segmented_text_item(
     label: impl IntoReactive<SharedString>,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
+    segmented_text_item_disabled(active, || false, label, on_press)
+}
+
+/// Disabled-aware variant of [`segmented_text_item`]; disabled segments stay skipped from interaction.
+pub fn segmented_text_item_disabled(
+    active: impl Fn() -> bool + Copy + 'static,
+    disabled: impl Fn() -> bool + 'static,
+    label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
     base_button()
         .on_press(on_press)
+        .disabled(disabled)
         .selected(active)
         .h(px(24.0))
         .px(px(10.0))
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .rounded(px(6.0))
+        .rounded(move || px(concentric_radius(theme().radius.0, 2.0)))
         .style_when(active, |s| s.bg(move || theme().accent))
         .hover(move |s| {
             s.bg(move || {
@@ -430,10 +596,12 @@ pub fn segmented_text_item(
                 }
             })
         })
-        .active(|s| s.scale(0.97))
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
+        .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
+        .transition()
+        .ease_in_out()
+        .duration(move || effective_duration_for(MotionToken::Selection))
         .focus_visible(focus_ring)
+        .disabled_style(|s| s.opacity(0.45))
         .child(
             text(label)
                 .text_xs()
@@ -448,7 +616,7 @@ pub fn segmented_text_item(
         )
 }
 
-/// An external hyperlink styled with the primary accent and focus ring.
+/// An inline external hyperlink with underline, external indicator, and `H` color hover (zero shift).
 pub fn external_link<M>(
     label: impl IntoReactive<SharedString>,
     href: impl nsh_core::element::IntoProp<Option<SharedString>, M>,
@@ -459,21 +627,25 @@ pub fn external_link<M>(
         .items_center()
         .gap_1()
         .rounded(px(4.0))
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
         .hover(|s| s.opacity(0.8))
         .active(|s| s.opacity(0.65))
         .child(
             text(label)
                 .text_xs()
+                .underline()
+                .underline_offset(px(2.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(move || theme().primary),
         )
-        .child(svg_icon(super::icons::EXTERNAL_LINK, 12.0, move || {
+        .child(svg_icon(super::icons::EXTERNAL_LINK, 13.0, move || {
             theme().primary
         }))
 }
 
-/// A button-styled external hyperlink (e.g. primary release download CTA).
+/// A button-styled external hyperlink (34pt desktop scale, e.g. primary release download CTA).
 pub fn external_link_button<M>(
     kind: ButtonKind,
     label: impl IntoReactive<SharedString>,
@@ -481,16 +653,17 @@ pub fn external_link_button<M>(
 ) -> impl IntoElement {
     let base = link()
         .href(href)
-        .h_8()
+        .h(px(ActionSize::Standard.height()))
         .px_3()
         .flex_row()
         .items_center()
         .justify_center()
         .gap_1p5()
-        .rounded(radius)
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
-        .active(|s| s.scale(0.97))
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .transition()
+        .ease_out()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
         .focus_visible(focus_ring);
     match kind {
         ButtonKind::Primary => base
@@ -503,7 +676,7 @@ pub fn external_link_button<M>(
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(move || theme().primary_foreground),
             )
-            .child(svg_icon(super::icons::EXTERNAL_LINK, 13.0, move || {
+            .child(svg_icon(super::icons::EXTERNAL_LINK, 16.0, move || {
                 theme().primary_foreground
             })),
         _ => base
@@ -513,7 +686,7 @@ pub fn external_link_button<M>(
             .hover(|s| s.bg(move || theme().accent))
             .active(|s| s.bg(move || theme().muted))
             .child(text(label).text_sm().text_color(move || theme().foreground))
-            .child(svg_icon(super::icons::EXTERNAL_LINK, 13.0, move || {
+            .child(svg_icon(super::icons::EXTERNAL_LINK, 16.0, move || {
                 theme().foreground
             })),
     }

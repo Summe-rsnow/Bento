@@ -10,9 +10,14 @@ use crate::i18n::{self, bento_locale, CopyKey};
 
 use super::button::{icon_action_with_tip, IconKind};
 use super::icons::{self, svg_icon};
-use super::{focus_ring, radius, MOTION_FAST_MS};
+use super::{focus_ring, radius_tier, RadiusTier};
+use crate::motion::{
+    effective_duration_for, effective_scale, is_reduced_motion, trigger_layout_animation,
+    MotionToken,
+};
+use crate::shell::is_mobile_platform;
 
-/// A one-line text field with the standard Bento frame.
+/// A one-line text field with the standard Bento frame (`34pt` height, outer focus ring).
 pub fn text_field(
     value: impl IntoReactive<String>,
     placeholder: impl IntoReactive<String>,
@@ -23,15 +28,20 @@ pub fn text_field(
         .on_change(on_change)
         .placeholder(placeholder)
         .app_class("placeholder:text-muted-foreground")
-        .h_8()
+        .h(px(34.0))
         .px_3()
         .text_sm()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || theme().input)
         .bg(move || theme().background)
         .text_color(move || theme().foreground)
+        .hover(|s: StyleRefinement| s.border_color(move || theme().ring.opacity(0.65)))
         .focus(|s: StyleRefinement| s.border_color(move || theme().ring))
+        .focus_visible(focus_ring)
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .disabled_style(|s: StyleRefinement| s.opacity(0.5).bg(move || theme().muted))
 }
 
 /// A multiline text area with the standard Bento frame.
@@ -47,14 +57,20 @@ pub fn textarea(
         .placeholder(placeholder)
         .app_class("placeholder:text-muted-foreground")
         .h(px(96.0))
-        .p_2()
-        .text_xs()
-        .rounded(radius)
+        .px_3()
+        .py_2()
+        .text_sm()
+        .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || theme().input)
         .bg(move || theme().background)
         .text_color(move || theme().foreground)
+        .hover(|s: StyleRefinement| s.border_color(move || theme().ring.opacity(0.65)))
         .focus(|s: StyleRefinement| s.border_color(move || theme().ring))
+        .focus_visible(focus_ring)
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .disabled_style(|s: StyleRefinement| s.opacity(0.5).bg(move || theme().muted))
 }
 
 /// A one-line text field with reactive placeholder and accessibility label.
@@ -101,6 +117,7 @@ pub fn search_input_reactive(
         value,
         placeholder,
         accessibility_label,
+        || false,
         on_change,
         None,
         on_clear,
@@ -120,6 +137,28 @@ pub fn search_input_with_submit(
         value,
         placeholder,
         accessibility_label,
+        || false,
+        on_change,
+        Some(Box::new(on_submit)),
+        on_clear,
+    )
+}
+
+/// Full-featured search field with `on_submit` and a reactive `busy` spinner inside a fixed trailing slot.
+pub fn search_input_with_busy(
+    value: impl Fn() -> String + Copy + 'static,
+    placeholder: impl IntoReactive<String>,
+    accessibility_label: impl IntoReactive<SharedString>,
+    busy: impl Fn() -> bool + Copy + 'static,
+    on_change: impl Fn(&str) + 'static,
+    on_submit: impl Fn(&str) + 'static,
+    on_clear: impl Fn() + 'static,
+) -> View {
+    build_search_input(
+        value,
+        placeholder,
+        accessibility_label,
+        busy,
         on_change,
         Some(Box::new(on_submit)),
         on_clear,
@@ -130,6 +169,7 @@ fn build_search_input(
     value: impl Fn() -> String + Copy + 'static,
     placeholder: impl IntoReactive<String>,
     accessibility_label: impl IntoReactive<SharedString>,
+    busy: impl Fn() -> bool + Copy + 'static,
     on_change: impl Fn(&str) + 'static,
     on_submit: Option<Box<dyn Fn(&str) + 'static>>,
     on_clear: impl Fn() + 'static,
@@ -152,33 +192,56 @@ fn build_search_input(
             .on_submit(move |v: &str| submit_cb(v));
     }
     view()
-        .h_8()
+        .h(px(34.0))
         .pl(px(10.0))
         .pr(px(4.0))
         .flex_row()
         .items_center()
         .gap_2()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || theme().input)
         .bg(move || theme().background)
+        .hover(|s: StyleRefinement| s.border_color(move || theme().ring.opacity(0.65)))
         .focus_within(|s: StyleRefinement| s.border_color(move || theme().ring))
-        .child(svg_icon(icons::SEARCH, 14.0, move || {
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .child(svg_icon(icons::SEARCH, 16.0, move || {
             theme().muted_foreground
         }))
         .child(field)
-        .child(when(move || !value().is_empty(), move || {
-            let on_clear = Rc::clone(&on_clear);
-            let clear_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::ClearSearch));
-            icon_action_with_tip(
-                IconKind::Subtle,
-                icons::CLOSE,
-                clear_label,
-                clear_label,
-                || false,
-                move || on_clear(),
-            )
-        }))
+        .child(
+            // Fixed trailing slot so clear/busy toggles never shift the input baseline.
+            view()
+                .w(px(26.0))
+                .h(px(26.0))
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .child(when(busy, move || {
+                    view()
+                        .size(px(16.0))
+                        .items_center()
+                        .justify_center()
+                        .style_when(move || !is_reduced_motion(), |s| s.animate_spin())
+                        .child(svg_icon(icons::ROTATE_CW, 14.0, move || {
+                            theme().muted_foreground
+                        }))
+                }))
+                .child(when(move || !busy() && !value().is_empty(), move || {
+                    let on_clear = Rc::clone(&on_clear);
+                    let clear_label =
+                        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::ClearSearch));
+                    icon_action_with_tip(
+                        IconKind::Subtle,
+                        icons::CLOSE,
+                        clear_label,
+                        clear_label,
+                        || false,
+                        move || on_clear(),
+                    )
+                })),
+        )
 }
 
 fn append_unique_tags(mut current: Vec<String>, raw: &str) -> Option<Vec<String>> {
@@ -209,6 +272,8 @@ pub fn tag_input(
     let on_change_remove = Rc::clone(&on_change);
     let tags_input = Rc::clone(&tags);
     let on_change_input = Rc::clone(&on_change);
+    let tags_backspace = Rc::clone(&tags);
+    let on_change_backspace = Rc::clone(&on_change);
 
     view()
         .min_h(px(34.0))
@@ -218,7 +283,7 @@ pub fn tag_input(
         .flex_wrap()
         .items_center()
         .gap_1p5()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || theme().input)
         .bg(move || theme().background)
@@ -251,6 +316,7 @@ pub fn tag_input(
                                 let target = tag.get_untracked();
                                 let mut next = tags_remove();
                                 next.retain(|t| t != &target);
+                                trigger_layout_animation(MotionToken::Layout);
                                 on_change_remove(next);
                             })
                             .accessibility_label(move || {
@@ -262,9 +328,9 @@ pub fn tag_input(
                             .justify_center()
                             .rounded_full()
                             .hover(|s| s.bg(move || theme().accent))
-                            .active(|s| s.scale(0.92))
-                            .transition_transform()
-                            .duration(MOTION_FAST_MS)
+                            .active(|s| s.scale(move || effective_scale(0.92)))
+                            .transition()
+                            .duration(move || effective_duration_for(MotionToken::Press))
                             .focus_visible(focus_ring)
                             .child(svg_icon(icons::CLOSE, 10.0, move || theme().muted_foreground)),
                     )
@@ -281,9 +347,19 @@ pub fn tag_input(
                 .h(px(24.0))
                 .text_xs()
                 .text_color(move || theme().foreground)
+                .on_key_down(move |ev: &KeyEvent| {
+                    if ev.key == "Backspace" && draft.get_untracked().is_empty() {
+                        let mut next = tags_backspace();
+                        if next.pop().is_some() {
+                            trigger_layout_animation(MotionToken::Layout);
+                            on_change_backspace(next);
+                        }
+                    }
+                })
                 .on_change(move |raw: &str| {
                     if let Some((prefix, rest)) = raw.rsplit_once(',') {
                         if let Some(next) = append_unique_tags(tags_input(), prefix) {
+                            trigger_layout_animation(MotionToken::Layout);
                             on_change_input(next);
                         }
                         draft.set(rest.trim_start().to_owned());
@@ -293,6 +369,7 @@ pub fn tag_input(
                 })
                 .on_submit(move |raw: &str| {
                     if let Some(next) = append_unique_tags(tags(), raw) {
+                        trigger_layout_animation(MotionToken::Layout);
                         on_change(next);
                     }
                     draft.set(String::new());
@@ -346,31 +423,29 @@ fn build_checkbox<M>(
         .indeterminate(indeterminate)
         .accessibility_label(accessibility_label)
         .hit_slop(Points(6.0))
+        .min_h(px(28.0))
         .flex_row()
         .items_center()
         .gap_2()
         .focus_visible(focus_ring)
+        .disabled_style(|s: StyleRefinement| s.opacity(0.45))
         .on_change(move |next: &bool| on_change(*next))
-        .indicator_class("w-4 h-4 items-center justify-center border border-input bg-background transition-colors duration-150 checked:bg-primary checked:border-primary indeterminate:bg-primary indeterminate:border-primary")
-        .indicator_style(|s| s.rounded(px(4.0)))
+        .indicator_class("w-4 h-4 items-center justify-center border border-input bg-background checked:bg-primary checked:border-primary indeterminate:bg-primary indeterminate:border-primary")
+        .indicator_style(|s| {
+            s.rounded(px(4.0))
+                .transition_colors()
+                .duration(move || effective_duration_for(MotionToken::Swap))
+        })
         .indicator(
             view()
                 .items_center()
                 .justify_center()
                 .child(when(indeterminate, || {
-                    text("−")
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(move || theme().primary_foreground)
+                    svg_icon(icons::MINUS, 12.0, move || theme().primary_foreground)
                 }))
                 .child(when(
                     move || checked() && !indeterminate(),
-                    || {
-                        text("✓")
-                            .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(move || theme().primary_foreground)
-                    },
+                    || svg_icon(icons::CHECK, 12.0, move || theme().primary_foreground),
                 )),
         );
     match label {
@@ -435,12 +510,23 @@ fn build_toggle_switch<M>(
         .accessibility_label(accessibility_label)
         .on_change(move |next: &bool| on_change(*next))
         .focus_visible(focus_ring)
-        .h_8()
+        .disabled_style(|s: StyleRefinement| s.opacity(0.45))
+        .h(px(34.0))
         .flex_row()
         .items_center()
         .gap_2()
-        .track_class("w-9 h-5 rounded-full bg-muted border border-border px-0.5 justify-center transition-colors checked:bg-primary checked:border-primary")
-        .thumb_class("size-3.5 rounded-full bg-foreground transition-transform checked:translate-x-4 checked:bg-primary-foreground");
+        .track_class("w-9 h-5 rounded-full bg-muted border border-border px-0.5 justify-center checked:bg-primary checked:border-primary")
+        .track_style(|s| {
+            s.transition_colors()
+                .ease_in_out()
+                .duration(move || effective_duration_for(MotionToken::Selection))
+        })
+        .thumb_class("size-3.5 rounded-full bg-foreground checked:translate-x-4 checked:bg-primary-foreground")
+        .thumb_style(|s| {
+            s.transition()
+                .ease_in_out()
+                .duration(move || effective_duration_for(MotionToken::Selection))
+        });
     match label {
         Some(text_label) => base
             .child(
@@ -499,7 +585,7 @@ fn build_radio_option<M>(
         .flex_row()
         .items_center()
         .gap_3()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || if selected() { theme().primary } else { theme().border })
         .bg(move || {
@@ -518,9 +604,8 @@ fn build_radio_option<M>(
                 }
             })
         })
-        .active(|s| s.scale(0.99))
-        .transition_transform()
-        .duration(MOTION_FAST_MS)
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
         .child(
             view()
@@ -532,13 +617,24 @@ fn build_radio_option<M>(
                 .border_color(move || if selected() { theme().primary } else { theme().input })
                 .items_center()
                 .justify_center()
-                .child(when(selected, || {
+                .child(
                     view()
                         .w(px(8.0))
                         .h(px(8.0))
                         .rounded_full()
                         .bg(move || theme().primary)
-                })),
+                        .opacity(move || if selected() { 1.0_f32 } else { 0.0_f32 })
+                        .scale(move || {
+                            if selected() || is_reduced_motion() {
+                                1.0_f32
+                            } else {
+                                0.4_f32
+                            }
+                        })
+                        .transition()
+                        .ease_in_out()
+                        .duration(move || effective_duration_for(MotionToken::Selection)),
+                ),
         )
         .child(
             view()
@@ -577,16 +673,62 @@ pub fn slider(
     on_change: impl Fn(f64) + 'static,
     on_change_end: impl Fn(f64) + 'static,
 ) -> impl IntoElement {
+    let track_height = if is_mobile_platform() { 44.0 } else { 32.0 };
     base_slider()
         .value(move || SliderValue::Single(value()))
         .min(min)
         .max(max)
         .step(step)
         .accessibility_label(accessibility_label.into_reactive().map(Some))
-        .track_class("w-full h-6 justify-center")
+        .track_class("w-full justify-center")
+        .track_style(move |s| s.h(px(track_height)))
         .indicator_class("h-1.5 rounded-full bg-muted")
         .range_class("rounded-full bg-primary")
-        .thumb_class("size-4 rounded-full bg-background border-2 border-primary transition-transform duration-150 hover:scale-110 active:scale-95 data-dragging:scale-110 focus-visible:outline-2 focus-visible:outline-ring")
+        .thumb_class("size-4 rounded-full bg-background border-2 border-primary hover:scale-110 active:scale-95 data-dragging:scale-110 focus-visible:outline-2 focus-visible:outline-ring")
+        .thumb_style(|s| {
+            s.transition_transform()
+                .ease_out()
+                .duration(move || effective_duration_for(MotionToken::Hover))
+        })
         .on_change(move |v: &SliderValue| on_change(v.end()))
         .on_change_end(move |v: &SliderValue| on_change_end(v.end()))
+}
+
+/// Single-value horizontal [`slider`] paired with a fixed-width `.tabular_nums()` numeric readout.
+#[allow(clippy::too_many_arguments)]
+pub fn slider_with_readout(
+    value: impl Fn() -> f64 + Copy + 'static,
+    min: f64,
+    max: f64,
+    step: f64,
+    accessibility_label: impl IntoReactive<SharedString>,
+    format_readout: impl Fn(f64) -> String + 'static,
+    on_change: impl Fn(f64) + 'static,
+    on_change_end: impl Fn(f64) + 'static,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .child(
+            view().flex_1().min_w(px(0.0)).child(slider(
+                value,
+                min,
+                max,
+                step,
+                accessibility_label,
+                on_change,
+                on_change_end,
+            )),
+        )
+        .child(
+            text(move || format_readout(value()))
+                .min_w(px(48.0))
+                .text_right()
+                .text_xs()
+                .tabular_nums()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || theme().muted_foreground),
+        )
 }

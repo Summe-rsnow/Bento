@@ -5,20 +5,53 @@ use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
 use crate::i18n::{self, bento_locale, CopyKey};
+use crate::motion::{
+    effective_duration_for, is_reduced_motion, MotionToken, DIALOG_ENTER_SCALE, OVERLAY_ENTER_MS,
+    OVERLAY_SHIFT_PT,
+};
 
-use super::button::{action, icon_action_with_tip, ButtonKind, IconKind};
-use super::{color, icons, radius, ValueTone};
+use super::button::{action, action_sm, icon_action_with_tip, ButtonKind, IconKind};
+use super::progress::{progress_bar, progress_bar_indeterminate};
+use super::{color, focus_ring, icons, radius_tier, ControlDensity, RadiusTier, ValueTone};
 
-/// A grouped flat card surface with a hairline border and zero base shadow.
+/// A grouped flat card surface with `1.5R` corner radius, hairline border, and zero base shadow.
 pub fn card() -> View {
     view()
-        .px_3()
-        .py(px(10.0))
+        .px_3p5()
+        .py_3()
         .gap_2()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Lg))
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().card)
+}
+
+/// Interactive clickable card surface with `H` hover border/background wash and zero scale (`I01`).
+pub fn card_interactive(
+    selected: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> nsh_base::ButtonElement {
+    nsh_base::button()
+        .on_press(on_press)
+        .selected(selected)
+        .px_3p5()
+        .py_3()
+        .gap_2()
+        .rounded(move || radius_tier(RadiusTier::Lg))
+        .style_with(move |s| interactive_card_border(s, selected()))
+        .hover(move |s| {
+            s.bg(move || {
+                if selected() {
+                    theme().accent
+                } else {
+                    theme().muted
+                }
+            })
+            .border_color(move || theme().ring.opacity(0.65))
+        })
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .focus_visible(focus_ring)
 }
 
 /// A horizontal 1pt hairline divider between regions.
@@ -49,12 +82,42 @@ pub fn empty_state(
     title: impl IntoReactive<SharedString>,
     hint: impl IntoReactive<SharedString>,
 ) -> impl IntoElement {
-    view()
+    empty_state_with_action(
+        icons::LAYERS,
+        title,
+        hint,
+        None::<(&'static str, Box<dyn Fn()>)>,
+    )
+}
+
+/// Centered empty state with a 24pt semantic icon and optional primary action (`I05`).
+pub fn empty_state_with_action<F>(
+    icon_markup: &'static str,
+    title: impl IntoReactive<SharedString>,
+    hint: impl IntoReactive<SharedString>,
+    cta: Option<(impl IntoReactive<SharedString>, F)>,
+) -> impl IntoElement
+where
+    F: Fn() + 'static,
+{
+    let mut col = view()
         .flex_1()
         .items_center()
         .justify_center()
         .gap_2()
         .p_8()
+        .child(
+            view()
+                .w(px(40.0))
+                .h(px(40.0))
+                .rounded_full()
+                .bg(move || theme().muted)
+                .items_center()
+                .justify_center()
+                .child(icons::svg_icon(icon_markup, 20.0, move || {
+                    theme().muted_foreground
+                })),
+        )
         .child(
             text(title)
                 .text_sm()
@@ -65,38 +128,113 @@ pub fn empty_state(
             text(hint)
                 .text_xs()
                 .text_color(move || theme().muted_foreground),
-        )
+        );
+    if let Some((label, on_press)) = cta {
+        col = col.child(view().pt_1().child(action(ButtonKind::Primary, label, on_press)));
+    }
+    col
 }
 
-/// A short semantic status pill: state is always named in words, never color alone.
+/// A short semantic status pill: state is always named in words + glyph/dot, never color alone (`I04`).
 pub fn status_badge(
     label: impl IntoReactive<SharedString>,
     tone: impl IntoReactive<ValueTone>,
 ) -> impl IntoElement {
     let tone_bg = tone.into_reactive();
+    let tone_glyph = tone_bg.clone();
+    let tone_neutral = tone_bg.clone();
+    let tone_neutral_bg = tone_bg.clone();
     let tone_fg = tone_bg.clone();
+    let glyph_slot = move |target: ValueTone, markup: &'static str| {
+        let t_cond = tone_glyph.clone();
+        let t_build = tone_glyph.clone();
+        when(
+            move || t_cond.get() == target,
+            move || {
+                let t_color = t_build.clone();
+                icons::svg_icon(markup, 11.0, move || t_color.get().foreground_color())
+            },
+        )
+    };
     view()
         .flex_shrink_0()
         .px_2()
-        .h(px(20.0))
+        .h(px(22.0))
+        .flex_row()
         .items_center()
         .justify_center()
+        .gap_1()
         .rounded_full()
-        .bg(move || tone_bg.get().color().opacity(0.16))
+        .bg(move || tone_bg.get().surface_color())
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Swap))
+        .child(
+            view()
+                .size(px(12.0))
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .child(glyph_slot(ValueTone::Ok, icons::CHECK))
+                .child(glyph_slot(ValueTone::Warn, icons::ALERT_TRIANGLE))
+                .child(glyph_slot(ValueTone::Bad, icons::ALERT_CIRCLE))
+                .child(glyph_slot(ValueTone::Info, icons::INFO))
+                .child(when(
+                    move || tone_neutral.get() == ValueTone::Neutral,
+                    move || {
+                        let t = tone_neutral_bg.clone();
+                        view()
+                            .size(px(6.0))
+                            .rounded_full()
+                            .bg(move || t.get().foreground_color())
+                    },
+                )),
+        )
         .child(
             text(label)
                 .text_xs()
-                .text_color(move || tone_fg.get().color()),
+                .tabular_nums()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || tone_fg.get().foreground_color()),
         )
 }
 
-/// A floating bottom feedback toast that occupies zero layout space in the main column.
+/// A floating bottom feedback toast that occupies zero layout space in the main column (`I09`).
 pub fn notice_toast(
     message: impl Fn() -> String + 'static,
     dot_color: impl Fn() -> AdaptiveColor + Copy + 'static,
     on_close: impl Fn() + 'static,
 ) -> impl IntoElement {
-    view()
+    notice_toast_with_action(message, dot_color, None::<(&'static str, Box<dyn Fn()>)>, on_close)
+}
+
+/// Floating bottom feedback toast with optional inline action button and `LiveRegion::Polite`
+/// announcement (`I09`).
+pub fn notice_toast_with_action<F>(
+    message: impl Fn() -> String + 'static,
+    dot_color: impl Fn() -> AdaptiveColor + Copy + 'static,
+    action_cta: Option<(impl IntoReactive<SharedString>, F)>,
+    on_close: impl Fn() + 'static,
+) -> impl IntoElement
+where
+    F: Fn() + 'static,
+{
+    let enter_y = animated_value(0.0);
+    let enter_opacity = animated_value(1.0);
+    if !untracked(is_reduced_motion) {
+        enter_y.set(8.0);
+        enter_opacity.set(0.0);
+        enter_y.timing(0.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+        enter_opacity.timing(1.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+    }
+    effect(move || {
+        if is_reduced_motion() {
+            enter_y.set(0.0);
+            enter_opacity.set(1.0);
+        }
+    });
+
+    let mut row = view()
+        .accessibility_live_region(|| nsh_core::LiveRegion::Polite)
         .pointer_events(PointerEvents::Auto)
         .flex_row()
         .items_center()
@@ -105,11 +243,13 @@ pub fn notice_toast(
         .pr_1()
         .py_1()
         .max_w(relative(1.0))
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Xl))
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().card)
         .shadow_md()
+        .bind_translate_y(&enter_y)
+        .bind_opacity(&enter_opacity)
         .child(view().size_2().flex_shrink_0().rounded_full().bg(dot_color))
         .child(
             text(message)
@@ -117,39 +257,59 @@ pub fn notice_toast(
                 .flex_shrink(1.0)
                 .text_xs()
                 .text_color(move || theme().foreground),
+        );
+    if let Some((action_label, on_action)) = action_cta {
+        row = row.child(action_sm(ButtonKind::Ghost, action_label, on_action));
+    }
+    row.child({
+        let dismiss_label =
+            move || SharedString::from(i18n::tr(bento_locale(), CopyKey::DismissNotice));
+        icon_action_with_tip(
+            IconKind::Subtle,
+            icons::CLOSE,
+            dismiss_label,
+            dismiss_label,
+            || false,
+            on_close,
         )
-        .child({
-            let dismiss_label =
-                move || SharedString::from(i18n::tr(bento_locale(), CopyKey::DismissNotice));
-            icon_action_with_tip(
-                IconKind::Subtle,
-                icons::CLOSE,
-                dismiss_label,
-                dismiss_label,
-                || false,
-                on_close,
-            )
-        })
+    })
 }
 
 fn modal_card_frame(max_width: f32, content: impl IntoElement) -> View {
-    let mut card_view = view()
+    let enter_scale = animated_value(1.0);
+    let enter_y = animated_value(0.0);
+    let enter_opacity = animated_value(1.0);
+    if !untracked(is_reduced_motion) {
+        enter_scale.set(DIALOG_ENTER_SCALE);
+        enter_y.set(OVERLAY_SHIFT_PT);
+        enter_opacity.set(0.0);
+        enter_scale.timing(1.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+        enter_y.timing(0.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+        enter_opacity.timing(1.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+    }
+    effect(move || {
+        if is_reduced_motion() {
+            enter_scale.set(1.0);
+            enter_y.set(0.0);
+            enter_opacity.set(1.0);
+        }
+    });
+
+    view()
         .w_full()
         .max_w(px(max_width))
         .mx_4()
         .gap_4()
         .p_6()
-        .rounded(radius)
+        .rounded(move || radius_tier(RadiusTier::Xl))
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().card)
         .shadow_lg()
-        .child(content);
-    if !reduce_motion() {
-        let enter = motion().entering(MotionPreset::FadeInUp);
-        card_view = card_view.bind_motion(&enter);
-    }
-    card_view
+        .bind_scale(&enter_scale)
+        .bind_translate_y(&enter_y)
+        .bind_opacity(&enter_opacity)
+        .child(content)
 }
 
 /// Shared modal dialog frame: theme scrim backdrop + centered card with
@@ -210,7 +370,49 @@ pub fn form_field(
         .child(control)
 }
 
-/// Standard interactive card surface style helper highlighting selected borders.
+/// A labeled form field wrapper with optional helper hint and reactive error feedback (`I02`).
+pub fn form_field_with_feedback(
+    label: impl IntoReactive<SharedString>,
+    helper: Option<impl IntoReactive<SharedString>>,
+    error: impl Fn() -> Option<String> + Copy + 'static,
+    control: impl IntoElement,
+) -> impl IntoElement {
+    let mut col = view()
+        .gap_1()
+        .child(
+            text(label)
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || theme().muted_foreground),
+        )
+        .child(control);
+    if let Some(hint) = helper {
+        col = col.child(
+            text(hint)
+                .text_xs()
+                .text_color(move || theme().muted_foreground),
+        );
+    }
+    col.child(when(
+        move || error().is_some(),
+        move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(icons::svg_icon(icons::ALERT_CIRCLE, 12.0, move || {
+                    theme().destructive
+                }))
+                .child(
+                    text(move || error().unwrap_or_default())
+                        .text_xs()
+                        .text_color(move || theme().destructive),
+                )
+        },
+    ))
+}
+
+/// Standard interactive card surface style helper highlighting selected borders (`I01`).
 pub fn interactive_card_border(s: StyleRefinement, selected: bool) -> StyleRefinement {
     s.border_1()
         .border_color(move || {
@@ -220,11 +422,17 @@ pub fn interactive_card_border(s: StyleRefinement, selected: bool) -> StyleRefin
                 theme().border
             }
         })
-        .bg(move || theme().card)
+        .bg(move || {
+            if selected {
+                theme().accent
+            } else {
+                theme().card
+            }
+        })
 }
 
 /// Standard confirmation modal dialog with optional warning icon, description, custom content slot,
-/// and Cancel / Confirm buttons.
+/// platform-ordered Cancel / Confirm buttons, and `AccessibilityRole::Header` title (`I07`).
 #[allow(clippy::too_many_arguments)]
 pub fn confirm_dialog(
     max_width: f32,
@@ -239,6 +447,7 @@ pub fn confirm_dialog(
     on_confirm: impl Fn() + 'static,
 ) -> impl IntoElement {
     let title_view = text(title)
+        .role(AccessibilityRole::Header)
         .text_base()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(move || theme().foreground);
@@ -271,41 +480,133 @@ pub fn confirm_dialog(
         body
     };
 
-    modal_dialog(
-        max_width,
-        on_cancel.clone(),
-        body.child(
+    let cancel_btn = action(ButtonKind::Secondary, cancel_label, on_cancel.clone());
+    let confirm_btn = action(confirm_kind, confirm_label, on_confirm);
+    let footer = if cfg!(target_os = "macos") {
+        view()
+            .flex_row()
+            .justify_end()
+            .gap_2()
+            .child(cancel_btn)
+            .child(confirm_btn)
+    } else {
+        view()
+            .flex_row()
+            .justify_end()
+            .gap_2()
+            .child(confirm_btn)
+            .child(cancel_btn)
+    };
+
+    modal_dialog(max_width, on_cancel, body.child(footer))
+}
+
+/// Structured inner layout for [`progress_modal_dialog`] with fixed title, stage caption,
+/// `F01` progress bar (determinate or indeterminate), and optional fixed cancel slot (`I08`).
+pub fn progress_modal_content(
+    title: impl IntoReactive<SharedString>,
+    stage: impl IntoReactive<SharedString>,
+    progress: impl Fn() -> Option<f32> + Copy + 'static,
+    canceling: impl Fn() -> bool + Copy + 'static,
+    cancel_label: Option<impl IntoReactive<SharedString>>,
+    on_cancel: Option<impl Fn() + 'static>,
+) -> impl IntoElement {
+    let title_rc = title.into_reactive();
+    let title_a11y = title_rc.clone().map(Some);
+    let title_a11y_indet = title_a11y.clone();
+    let mut root = view()
+        .gap_3()
+        .child(section_header(title_rc))
+        .child(
+            text(stage)
+                .text_xs()
+                .text_color(move || theme().muted_foreground),
+        )
+        .child(
+            view()
+                .gap_1p5()
+                .child(when(
+                    move || progress().is_none(),
+                    move || progress_bar_indeterminate(title_a11y_indet.clone()),
+                ))
+                .child(when(
+                    move || progress().is_some(),
+                    move || {
+                        view()
+                            .gap_1()
+                            .child(
+                                text(move || {
+                                    format!("{:.0}%", progress().unwrap_or(0.0).clamp(0.0, 100.0))
+                                })
+                                .text_xs()
+                                .tabular_nums()
+                                .text_right()
+                                .text_color(move || theme().foreground),
+                            )
+                            .child(progress_bar(
+                                move || progress().unwrap_or(0.0),
+                                title_a11y.clone(),
+                            ))
+                    },
+                )),
+        );
+    if let (Some(label), Some(cb)) = (cancel_label, on_cancel) {
+        root = root.child(
             view()
                 .flex_row()
                 .justify_end()
-                .gap_2()
-                .child(action(ButtonKind::Secondary, cancel_label, on_cancel))
-                .child(action(confirm_kind, confirm_label, on_confirm)),
-        ),
-    )
+                .child(action_sm(ButtonKind::Secondary, label, move || {
+                    if !canceling() {
+                        cb();
+                    }
+                })),
+        );
+    }
+    root
 }
 
-/// Semantic skeleton placeholder block with fixed dimensions and corner radius.
+/// Semantic skeleton placeholder block (`B` pulse suppressed under `is_reduced_motion()`,
+/// hidden from screen readers as decorative placeholder geometry, `I06`).
 pub fn skeleton_block(w: f32, h: f32, r: f32) -> View {
     view()
+        .accessible(false)
         .w(px(w))
         .h(px(h))
         .rounded(px(r))
         .bg(move || theme().muted)
+        .style_when(move || !is_reduced_motion(), |s| s.animate_pulse())
 }
 
-/// Semantic single-line text skeleton placeholder bar.
+/// Semantic single-line text skeleton placeholder bar (`I06`).
 pub fn skeleton_bar(w: f32, h: f32) -> View {
     view()
+        .accessible(false)
         .w(px(w))
         .h(px(h))
         .rounded(px((h * 0.5).clamp(3.0, 6.0)))
         .bg(move || theme().muted)
+        .style_when(move || !is_reduced_motion(), |s| s.animate_pulse())
 }
 
-/// Shared loading / error-with-retry / ready body wrapper for async screens.
+/// Shared loading / error-with-retry / ready body wrapper for async screens (`I05`).
 pub fn async_state_shell<FReady, EReady>(
     is_loading_empty: impl Fn() -> bool + Copy + 'static,
+    error_when_empty: impl Fn() -> Option<String> + Copy + 'static,
+    on_retry: impl Fn() + Copy + 'static,
+    ready: FReady,
+) -> impl IntoElement
+where
+    FReady: Fn() -> EReady + 'static,
+    EReady: IntoElement + 'static,
+{
+    async_state_shell_with_stale(is_loading_empty, || false, error_when_empty, on_retry, ready)
+}
+
+/// Variant of [`async_state_shell`] supporting `is_refreshing_stale`: keeps already-loaded content
+/// visible under a thin top progress bar while refreshing in the background (no blank flash, `I05`).
+pub fn async_state_shell_with_stale<FReady, EReady>(
+    is_loading_empty: impl Fn() -> bool + Copy + 'static,
+    is_refreshing_stale: impl Fn() -> bool + Copy + 'static,
     error_when_empty: impl Fn() -> Option<String> + Copy + 'static,
     on_retry: impl Fn() + Copy + 'static,
     ready: FReady,
@@ -320,6 +621,15 @@ where
             .flex_1()
             .items_center()
             .justify_center()
+            .gap_3()
+            .p_6()
+            .child(
+                view()
+                    .w(px(160.0))
+                    .child(progress_bar_indeterminate(move || {
+                        SharedString::from(i18n::tr(bento_locale(), CopyKey::Loading))
+                    })),
+            )
             .child(
                 text(move || i18n::tr(bento_locale(), CopyKey::Loading))
                     .text_sm()
@@ -338,6 +648,18 @@ where
                     .gap_3()
                     .px_6()
                     .child(
+                        view()
+                            .w(px(36.0))
+                            .h(px(36.0))
+                            .rounded_full()
+                            .bg(move || theme().destructive.opacity(0.14))
+                            .items_center()
+                            .justify_center()
+                            .child(icons::svg_icon(icons::ALERT_TRIANGLE, 18.0, move || {
+                                theme().destructive
+                            })),
+                    )
+                    .child(
                         text(move || error_when_empty().unwrap_or_default())
                             .text_sm()
                             .text_color(move || theme().destructive),
@@ -349,6 +671,79 @@ where
                     ))
             },
         )
-        .otherwise(move || (ready_inner)().into_element())
+        .otherwise(move || {
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .child(when(is_refreshing_stale, || {
+                    view().w_full().child(progress_bar_indeterminate(move || {
+                        SharedString::from(i18n::tr(bento_locale(), CopyKey::Loading))
+                    }))
+                }))
+                .child((ready_inner)().into_element())
+        })
     })
+}
+
+/// Table header bar container aligned with [`table_row_shell`] (`K03`).
+pub fn table_header_bar() -> View {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .px_3()
+        .py_1p5()
+        .border_b_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().muted)
+}
+
+/// Column header label inside [`table_header_bar`] supporting optional end-alignment (`K03`).
+pub fn table_header_cell(
+    label: impl IntoReactive<SharedString>,
+    align_end: bool,
+) -> impl IntoElement {
+    let txt = text(label)
+        .text_xs()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(move || theme().muted_foreground);
+    if align_end {
+        txt.text_right()
+    } else {
+        txt
+    }
+}
+
+/// Virtualized-safe table/list row shell using [`ControlDensity`] height, `H` hover wash,
+/// and `I` selection surface — zero per-row press scale or animations (`K03`).
+pub fn table_row_shell(
+    density: impl Fn() -> ControlDensity + Copy + 'static,
+    selected: impl Fn() -> bool + Copy + 'static,
+) -> View {
+    view()
+        .w_full()
+        .h(move || px(density().row_height()))
+        .px_3()
+        .flex_row()
+        .items_center()
+        .border_b_1()
+        .border_color(move || theme().border)
+        .bg(move || {
+            if selected() {
+                theme().accent
+            } else {
+                theme().card
+            }
+        })
+        .hover(move |s| {
+            s.bg(move || {
+                if selected() {
+                    theme().accent
+                } else {
+                    theme().muted
+                }
+            })
+        })
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
 }

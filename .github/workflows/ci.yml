@@ -19,6 +19,18 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Reject local Cargo patches or path overrides
+        shell: bash
+        run: |
+          if grep -En '^[[:space:]]*\[patch\.' Cargo.toml; then
+            echo 'Remove local Cargo patches before publishing.' >&2
+            exit 1
+          fi
+          if grep -En '^[[:space:]]*(bento|mochi)[[:space:]]*=[[:space:]]*\{([^}]*[[:space:],])?path[[:space:]]*=' Cargo.toml; then
+            echo 'Remove local bento/mochi path overrides before publishing.' >&2
+            exit 1
+          fi
+
       - name: Check all targets
         run: cargo check --all-targets
 

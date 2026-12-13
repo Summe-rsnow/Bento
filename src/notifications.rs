@@ -1,4 +1,4 @@
-//! Cross-platform system notifications wrapper built on NSH 0.8.0.
+//! Cross-platform system notifications wrapper built on NSH 0.9.0.
 //!
 //! Shields downstream apps from platform differences, permission prompting,
 //! and headless/unsupported environments: every helper safely degrades to a

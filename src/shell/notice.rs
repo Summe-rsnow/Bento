@@ -46,7 +46,9 @@ pub struct Notice {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct NoticeState {
     notice: Option<Notice>,
+    repeat_count: u32,
     seq: u64,
+    paused: bool,
 }
 
 /// Reactive controller for global or component-scoped floating notice toasts.
@@ -70,14 +72,21 @@ impl NoticeCenter {
         }
     }
 
-    /// Shows a notice with the given tone, incrementing the sequence counter.
+    /// Shows a notice with the given tone, coalescing identical consecutive messages
+    /// and incrementing the monotonic sequence counter (`I09`).
     pub fn notify(&self, text: impl Into<String>, tone: NoticeTone) {
         let notice = Notice {
             text: text.into(),
             tone,
         };
         self.state.update(|s| {
-            s.notice = Some(notice);
+            let is_repeat = s.notice.as_ref().is_some_and(|prev| prev == &notice);
+            if is_repeat {
+                s.repeat_count = s.repeat_count.saturating_add(1);
+            } else {
+                s.notice = Some(notice);
+                s.repeat_count = 1;
+            }
             s.seq = s.seq.wrapping_add(1);
         });
     }
@@ -107,6 +116,32 @@ impl NoticeCenter {
         self.state.with(|s| s.notice.clone())
     }
 
+    /// Number of consecutive coalesced repetitions of the active notice (`1` on first show).
+    pub fn repeat_count(&self) -> u32 {
+        self.state.with(|s| s.repeat_count)
+    }
+
+    /// Display text with coalesced count suffix (`"(×N)"`) when repeated.
+    pub fn display_text(&self) -> String {
+        self.state.with(|s| match &s.notice {
+            Some(n) if s.repeat_count > 1 => format!("{} (×{})", n.text, s.repeat_count),
+            Some(n) => n.text.clone(),
+            None => String::new(),
+        })
+    }
+
+    /// Pauses or resumes auto-dismiss timers (e.g. while pointer hovers the toast).
+    pub fn set_paused(&self, paused: bool) {
+        self.state.update(|s| {
+            s.paused = paused;
+        });
+    }
+
+    /// Whether auto-dismiss is currently paused.
+    pub fn is_paused(&self) -> bool {
+        self.state.with(|s| s.paused)
+    }
+
     /// Returns the monotonic sequence number of the latest notice.
     pub fn seq(&self) -> u64 {
         self.state.with(|s| s.seq)
@@ -114,7 +149,11 @@ impl NoticeCenter {
 
     /// Clears the active notice immediately.
     pub fn clear(&self) {
-        self.state.update(|s| s.notice = None);
+        self.state.update(|s| {
+            s.notice = None;
+            s.repeat_count = 0;
+            s.paused = false;
+        });
     }
 
     /// Clears the active notice only if `seq` still matches the latest notice.
@@ -122,15 +161,21 @@ impl NoticeCenter {
         self.state.update(|s| {
             if s.seq == seq {
                 s.notice = None;
+                s.repeat_count = 0;
+                s.paused = false;
             }
         });
     }
 
-    /// Installs the reactive auto-dismiss effect (`3s` for ok/info/warn, `6s` for bad).
+    /// Installs the reactive auto-dismiss effect (`3s` for ok/info/warn, `6s` for bad),
+    /// automatically pausing while hovered (`I09`).
     pub fn install_auto_dismiss(&self) {
         let center = *self;
         effect(move || {
             if let Some(notice) = center.current() {
+                if center.is_paused() {
+                    return;
+                }
                 let seq = center.seq();
                 let task = set_timeout(notice.tone.ttl(), move || center.clear_if_seq(seq));
                 cleanup(move || task.cancel());
@@ -139,7 +184,7 @@ impl NoticeCenter {
     }
 
     /// Renders the bottom-centered floating [`notice_toast`] overlay when `visible()` is true
-    /// and a notice is active.
+    /// and a notice is active, pausing auto-dismiss on pointer hover.
     pub fn overlay(&self, visible: impl Fn() -> bool + Copy + 'static) -> impl IntoElement {
         let center = *self;
         when(
@@ -153,16 +198,21 @@ impl NoticeCenter {
                     .items_center()
                     .z_index(10)
                     .pointer_events(PointerEvents::BoxNone)
-                    .child(notice_toast(
-                        move || center.current().map(|n| n.text).unwrap_or_default(),
-                        move || {
-                            center
-                                .current()
-                                .map(|n| n.tone.color())
-                                .unwrap_or_else(|| theme().muted_foreground)
-                        },
-                        move || center.clear(),
-                    ))
+                    .child(
+                        view()
+                            .on_mouse_enter(move |_: &MouseEvent| center.set_paused(true))
+                            .on_mouse_leave(move |_: &MouseEvent| center.set_paused(false))
+                            .child(notice_toast(
+                                move || center.display_text(),
+                                move || {
+                                    center
+                                        .current()
+                                        .map(|n| n.tone.color())
+                                        .unwrap_or_else(|| theme().muted_foreground)
+                                },
+                                move || center.clear(),
+                            )),
+                    )
             },
         )
     }

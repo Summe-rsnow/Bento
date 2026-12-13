@@ -1,6 +1,6 @@
 //! Cross-platform system status reader (local wall-clock time & battery level).
 //!
-//! NSH 0.8.0 does not expose a built-in battery API, so Bento provides a thin,
+//! NSH 0.9.0 does not expose a built-in battery API, so Bento provides a thin,
 //! zero-extra-dependency abstraction across Windows, macOS, Linux, and Android
 //! that returns `None` on desktops without batteries or unsupported platforms.
 

@@ -9,6 +9,7 @@ use crate::hotkey::{HotkeyBinding, HotkeyStatus};
 use crate::i18n::{self, bento_locale, CopyKey};
 
 use super::button::{action_busy, ButtonKind};
+use super::icons::{self, svg_icon};
 use super::input::{text_field, toggle_switch_labeled};
 use super::nav::filter_chip;
 use super::surface::status_badge;
@@ -17,15 +18,22 @@ use super::{mono_font, ValueTone};
 /// Built-in global hotkey preset combinations offered by [`hotkey_editor`].
 pub const DEFAULT_HOTKEY_PRESETS: &[&str] = &["alt+space", "ctrl+shift+space", "ctrl+alt+f"];
 
-/// Compact monospace pill displaying a formatted shortcut (e.g. `"Alt+Space"`).
+/// Compact monospace keycap badge displaying a formatted shortcut (e.g. `"Alt+Space"`).
+///
+/// Static by design (`I`), carrying an explicit accessible label so screen readers
+/// read the shortcut as a single coherent chord rather than fragmented symbols.
 pub fn hotkey_badge(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+    let label = label.into_reactive();
+    let a11y_label = label.clone();
     view()
+        .accessible(true)
+        .label(a11y_label)
         .flex_shrink_0()
         .px_2()
-        .h(px(20.0))
+        .h(px(22.0))
         .items_center()
         .justify_center()
-        .rounded_full()
+        .rounded(px(5.0))
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().muted)
@@ -33,9 +41,62 @@ pub fn hotkey_badge(label: impl IntoReactive<SharedString>) -> impl IntoElement 
             text(label)
                 .text_xs()
                 .font_family(mono_font)
+                .tabular_nums()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(move || theme().muted_foreground),
         )
+}
+
+/// Multi-keycap shortcut display splitting `+`-delimited chords (e.g. `"Ctrl+Shift+K"`)
+/// into uniform equal-height keycaps with `+` separators and a unified accessible label.
+pub fn hotkey_keycaps(shortcut_label: impl Into<SharedString>) -> impl IntoElement {
+    let full = shortcut_label.into();
+    let parts: Vec<String> = full
+        .split('+')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut row = view()
+        .accessible(true)
+        .label(full.clone())
+        .flex_shrink_0()
+        .flex_row()
+        .items_center()
+        .gap_1();
+    if parts.is_empty() {
+        return row.child(hotkey_badge(full));
+    }
+    for (idx, part) in parts.into_iter().enumerate() {
+        if idx > 0 {
+            row = row.child(
+                text("+")
+                    .text_xs()
+                    .text_color(move || theme().muted_foreground),
+            );
+        }
+        row = row.child(
+            view()
+                .h(px(22.0))
+                .min_w(px(22.0))
+                .px_1p5()
+                .items_center()
+                .justify_center()
+                .rounded(px(5.0))
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(move || theme().muted)
+                .child(
+                    text(part)
+                        .text_xs()
+                        .font_family(mono_font)
+                        .tabular_nums()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || theme().foreground),
+                ),
+        );
+    }
+    row
 }
 
 /// Reusable global hotkey configuration control with enable/disable switch, preset chips,
@@ -154,6 +215,12 @@ pub fn hotkey_editor_with_presets(
             .min_w(px(0.0))
             .font_family(mono_font)
             .label(move || i18n::tr(bento_locale(), CopyKey::HotkeyInputA11y))
+            .on_key_down(move |ev: &KeyEvent| {
+                if ev.key == "Escape" {
+                    let committed = last_committed.with(|s| s.clone());
+                    draft.set(committed);
+                }
+            })
             .on_submit(move |_: &str| apply_submit()),
         )
         .child(action_busy(
@@ -167,6 +234,37 @@ pub fn hotkey_editor_with_presets(
         .flex_row()
         .items_center()
         .gap_2()
+        .child(when(
+            move || !matches!(status_memo.get(), HotkeyStatus::Disabled),
+            move || {
+                let icon_fn = move || match status_memo.get() {
+                    HotkeyStatus::Registered(_) => icons::CHECK,
+                    HotkeyStatus::Conflict(_) => icons::ALERT_TRIANGLE,
+                    HotkeyStatus::Invalid(_) => icons::ALERT_CIRCLE,
+                    HotkeyStatus::Registering => icons::ROTATE_CW,
+                    HotkeyStatus::Disabled => icons::INFO,
+                };
+                // Keep icon slot non-color-only alongside message text.
+                view()
+                    .flex_shrink_0()
+                    .child(when(
+                        move || matches!(status_memo.get(), HotkeyStatus::Invalid(_)),
+                        move || svg_icon(icon_fn(), 13.0, move || ValueTone::Bad.color()),
+                    ))
+                    .child(when(
+                        move || matches!(status_memo.get(), HotkeyStatus::Conflict(_)),
+                        move || svg_icon(icon_fn(), 13.0, move || ValueTone::Warn.color()),
+                    ))
+                    .child(when(
+                        move || matches!(status_memo.get(), HotkeyStatus::Registered(_)),
+                        move || svg_icon(icon_fn(), 13.0, move || ValueTone::Ok.color()),
+                    ))
+                    .child(when(
+                        move || matches!(status_memo.get(), HotkeyStatus::Registering),
+                        move || svg_icon(icon_fn(), 13.0, move || theme().muted_foreground),
+                    ))
+            },
+        ))
         .child(
             text(move || {
                 let loc = bento_locale();

@@ -8,17 +8,30 @@ use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
 use super::icons::{self, svg_icon};
-use super::{radius, MOTION_INSTANT_MS};
+use super::{mono_font, radius_tier, RadiusTier};
+use crate::motion::{effective_duration_for, is_reduced_motion, MotionToken};
 
 fn popover_surface_style(s: StyleRefinement) -> StyleRefinement {
-    s.rounded(radius)
+    s.rounded(move || radius_tier(RadiusTier::Xl))
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().popover)
         .text_color(move || theme().popover_foreground)
         .shadow_md()
         .transition_all()
-        .duration(MOTION_INSTANT_MS)
+        .duration(move || effective_duration_for(MotionToken::OverlayExit))
+}
+
+fn overlay_hidden_style(s: StyleRefinement) -> StyleRefinement {
+    s.opacity(move || if is_reduced_motion() { 1.0_f32 } else { 0.0_f32 })
+        .scale(move || if is_reduced_motion() { 1.0_f32 } else { 0.96_f32 })
+        .translate_y(move || {
+            if is_reduced_motion() {
+                px(0.0)
+            } else {
+                px(-4.0)
+            }
+        })
 }
 
 fn menu_surface_style(s: StyleRefinement) -> StyleRefinement {
@@ -31,7 +44,7 @@ fn menu_surface_style(s: StyleRefinement) -> StyleRefinement {
             .pb(px(28.0))
             .gap_1()
     } else {
-        popover_surface_style(s).min_w(px(160.0)).p_1()
+        popover_surface_style(s).min_w(px(168.0)).p_1()
     }
 }
 
@@ -48,7 +61,9 @@ fn menu_item_base(on_select: impl Fn() + 'static) -> MenuItemElement {
         .hover(|s| s.bg(move || theme().accent))
         .focus(|s| s.bg(move || theme().accent))
         .active(|s| s.bg(move || theme().muted))
-        .disabled_style(|s| s.opacity(0.4))
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .disabled_style(|s| s.opacity(0.45))
 }
 
 /// A popover anchored to a trigger with Bento's semantic popover surface, border, radius,
@@ -58,8 +73,8 @@ pub fn styled_popover() -> PopoverElement {
         .offset(px(6.0))
         .margin(px(8.0))
         .popup_style(|s| popover_surface_style(s).p_3())
-        .popup_starting_style(|s| s.opacity(0.0).scale(0.96))
-        .popup_ending_style(|s| s.opacity(0.0).scale(0.96))
+        .popup_starting_style(overlay_hidden_style)
+        .popup_ending_style(overlay_hidden_style)
 }
 
 /// A right-click / long-press context menu styled with Bento's popover surface tokens.
@@ -69,8 +84,8 @@ pub fn styled_context_menu() -> ContextMenuElement {
         .offset(px(4.0))
         .margin(px(margin))
         .popup_style(menu_surface_style)
-        .popup_starting_style(|s| s.opacity(0.0).scale(0.96))
-        .popup_ending_style(|s| s.opacity(0.0).scale(0.96))
+        .popup_starting_style(overlay_hidden_style)
+        .popup_ending_style(overlay_hidden_style)
 }
 
 /// A trigger-opened dropdown menu styled with Bento's popover surface tokens.
@@ -80,8 +95,8 @@ pub fn styled_menu() -> MenuElement {
         .offset(px(4.0))
         .margin(px(margin))
         .popup_style(menu_surface_style)
-        .popup_starting_style(|s| s.opacity(0.0).scale(0.96))
-        .popup_ending_style(|s| s.opacity(0.0).scale(0.96))
+        .popup_starting_style(overlay_hidden_style)
+        .popup_ending_style(overlay_hidden_style)
 }
 
 /// A styled menu item with hover/focus accent background and `popover_foreground` text.
@@ -89,14 +104,53 @@ pub fn styled_menu_item(
     label: impl IntoReactive<SharedString>,
     on_select: impl Fn() + 'static,
 ) -> MenuItemElement {
+    styled_menu_item_with_shortcut(None, label, None::<SharedString>, || false, on_select)
+}
+
+/// A 3-column styled menu item with optional leading icon, label, trailing shortcut hint,
+/// and reactive `disabled` state.
+pub fn styled_menu_item_with_shortcut(
+    icon: Option<&'static str>,
+    label: impl IntoReactive<SharedString>,
+    shortcut: Option<impl IntoReactive<SharedString>>,
+    disabled: impl Fn() -> bool + 'static,
+    on_select: impl Fn() + 'static,
+) -> MenuItemElement {
     let is_mobile = crate::shell::is_mobile_platform();
-    let label_el = text(label).text_color(move || theme().popover_foreground);
+    let label_el = text(label)
+        .flex_1()
+        .min_w(px(0.0))
+        .text_color(move || theme().popover_foreground);
     let label_el = if is_mobile {
         label_el.text_sm().font_weight(FontWeight::MEDIUM)
     } else {
         label_el.text_xs()
     };
-    menu_item_base(on_select).child(label_el)
+    let icon_size = if is_mobile { 16.0 } else { 14.0 };
+    let mut item = menu_item_base(on_select).disabled(disabled);
+    if let Some(markup) = icon {
+        item = item.child(
+            view()
+                .w(px(16.0))
+                .h(px(16.0))
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .child(svg_icon(markup, icon_size, move || theme().muted_foreground)),
+        );
+    }
+    item = item.child(label_el);
+    if let Some(hint) = shortcut {
+        item = item.child(
+            text(hint)
+                .flex_shrink_0()
+                .text_xs()
+                .font_family(mono_font)
+                .tabular_nums()
+                .text_color(move || theme().muted_foreground),
+        );
+    }
+    item
 }
 
 /// A checkable styled menu item displaying a leading checkmark indicator when `checked()` is true.
@@ -106,7 +160,10 @@ pub fn styled_menu_item_checked(
     on_select: impl Fn() + 'static,
 ) -> MenuItemElement {
     let is_mobile = crate::shell::is_mobile_platform();
-    let label_el = text(label).text_color(move || theme().popover_foreground);
+    let label_el = text(label)
+        .flex_1()
+        .min_w(px(0.0))
+        .text_color(move || theme().popover_foreground);
     let label_el = if is_mobile {
         label_el.text_sm().font_weight(FontWeight::MEDIUM)
     } else {
@@ -122,17 +179,19 @@ pub fn styled_menu_item_checked(
                 .items_center()
                 .justify_center()
                 .opacity(0.0)
+                .transition_opacity()
+                .duration(move || effective_duration_for(MotionToken::Swap))
                 .checked(|s| s.opacity(1.0))
         })
         .indicator(svg_icon(icons::CHECK, check_size, move || theme().primary))
         .child(label_el)
 }
 
-/// A 1pt horizontal separator between groups in [`styled_menu`] or [`styled_context_menu`].
+/// A static 1pt horizontal separator inset cleanly inside [`styled_menu`] or [`styled_context_menu`].
 pub fn styled_menu_separator() -> MenuSeparatorElement {
     menu_separator()
         .h(px(1.0))
         .my_1()
-        .mx(px(4.0))
+        .mx(px(6.0))
         .bg(move || theme().border)
 }

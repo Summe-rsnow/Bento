@@ -6,12 +6,12 @@
 
 **NSH 桌面工具家族的共享原生 UI 组件库、图标库与桌面壳基础设施**
 
-基于 **Rust + [NSH](https://github.com/longbridge/nsh) `0.8.0`** 构建，纯原生渲染，无 JavaScript 运行时开销。
+基于 **Rust + [NSH](https://github.com/longbridge/nsh) `0.9.0`** 构建，纯原生渲染，无 JavaScript 运行时开销。
 
 <p>
   <a href="https://github.com/Summe-rsnow/Bento/tags"><img src="https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=Tag&color=10b981" alt="Latest Tag" /></a>
   <img src="https://img.shields.io/badge/Rust-2024-orange?style=flat-square&logo=rust" alt="Rust 2024" />
-  <img src="https://img.shields.io/badge/NSH-0.8.0-6366f1?style=flat-square" alt="NSH 0.8.0" />
+  <img src="https://img.shields.io/badge/NSH-0.9.0-6366f1?style=flat-square" alt="NSH 0.9.0" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0ea5e9?style=flat-square" alt="Platform Windows | Android" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-146c2e?style=flat-square" alt="License Apache-2.0" /></a>
 </p>
@@ -22,11 +22,11 @@
 
 ## 🍱 家族工具集
 
-> 家族工具清单统一在此维护（当前基线均基于 **NSH `0.8.0` + Bento `v1.12.0`**），右侧徽章自动同步自 GitHub Releases / Tags。
+> 家族工具清单统一在此维护（**Bento** 已升级至 **NSH `0.9.0` + `v2.0.0`**，其余应用正陆续跟进迁移），右侧徽章自动同步自 GitHub Releases / Tags。
 
 | 工具 | 基线版本 | 平台 | Release / Tag | 仓库 | 定位 |
 |---|---|---|---|---|---|
-| **Bento** | `v1.12.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面/移动端壳基础设施 |
+| **Bento** | `v2.0.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Bento/tags) | [Summe-rsnow/Bento](https://github.com/Summe-rsnow/Bento) | 共享原生 UI 组件库、统一 24×24 图标库与桌面/移动端壳基础设施 |
 | **Mochi** | `v1.3.0` | 桌面 & Android | [![Tag](https://img.shields.io/github/v/tag/Summe-rsnow/Mochi?style=flat-square&label=&color=10b981)](https://github.com/Summe-rsnow/Mochi/tags) | [Summe-rsnow/Mochi](https://github.com/Summe-rsnow/Mochi) | 共享漫画与小说阅读领域引擎（分页、繁简转换、图片 LRU 与沉浸阅读器 UI） |
 | **Wonton** | `v1.6.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Wonton?style=flat-square&label=&color=1a73e8)](https://github.com/Summe-rsnow/Wonton/releases) | [Summe-rsnow/Wonton](https://github.com/Summe-rsnow/Wonton) | Antigravity 进程级独立代理与多账号额度管理工具 |
 | **Sundae** | `v1.4.0` | Windows | [![Release](https://img.shields.io/github/v/release/Summe-rsnow/Sundae?style=flat-square&label=&color=f43f5e)](https://github.com/Summe-rsnow/Sundae/releases) | [Summe-rsnow/Sundae](https://github.com/Summe-rsnow/Sundae) | Windows Scoop 轻快原生桌面软件包管理器 |
@@ -65,7 +65,7 @@
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v1.12.0" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.0.0" }
 
 # 本地联调时可临时启用：
 # [patch."https://github.com/Summe-rsnow/Bento.git"]

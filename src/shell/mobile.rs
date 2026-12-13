@@ -8,8 +8,9 @@ use nsh_base::{button as base_button, theme};
 use nsh_core::element::IntoProp;
 use nsh_core::prelude::*;
 
+use crate::motion::{effective_duration, effective_duration_for, is_reduced_motion, MotionToken};
 use crate::responsive::effective_safe_insets;
-use crate::ui::{color, focus_ring, svg_icon, MOTION_FAST_MS};
+use crate::ui::{color, focus_ring, svg_icon};
 
 use super::{is_mobile_platform, NoticeCenter};
 
@@ -36,7 +37,7 @@ pub fn mobile_touch_icon<M>(
         .style_when(active, |s| s.bg(move || theme().accent))
         .active(|s| {
             s.bg(move || theme().muted).scale(move || {
-                if reduce_motion() {
+                if is_reduced_motion() {
                     1.0_f32
                 } else {
                     0.95_f32
@@ -44,7 +45,7 @@ pub fn mobile_touch_icon<M>(
             })
         })
         .transition_colors()
-        .duration(move || if reduce_motion() { 0.0 } else { MOTION_FAST_MS })
+        .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
         .child(svg_icon(icon_svg, 19.0, move || {
             if active() {
@@ -137,7 +138,7 @@ pub fn floating_dock_item(
         .style_when(active, |s| s.bg(move || theme().accent))
         .active(|s| {
             s.scale(move || {
-                if reduce_motion() {
+                if is_reduced_motion() {
                     1.0_f32
                 } else {
                     0.96_f32
@@ -145,7 +146,7 @@ pub fn floating_dock_item(
             })
         })
         .transition_colors()
-        .duration(move || if reduce_motion() { 0.0 } else { MOTION_FAST_MS })
+        .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
         .child(
             view()
@@ -237,7 +238,7 @@ pub fn floating_dock(
                     }
                 })
                 .translate_y(move || {
-                    if visible() || reduce_motion() {
+                    if visible() || is_reduced_motion() {
                         px(0.0)
                     } else {
                         px(112.0)
@@ -245,13 +246,7 @@ pub fn floating_dock(
                 })
                 .opacity(move || if visible() { 1.0_f32 } else { 0.0_f32 })
                 .transition_all()
-                .duration(move || {
-                    if reduce_motion() {
-                        0.0_f32
-                    } else {
-                        200.0_f32
-                    }
-                })
+                .duration(move || effective_duration(200.0))
                 .children(content.into_elements()),
         )
 }

@@ -202,7 +202,7 @@ pub fn toggle_window_visibility(window: &WindowRef) {
     }
 }
 
-fn current_os() -> Os {
+pub(crate) fn current_os() -> Os {
     try_os().unwrap_or_else(|| {
         if cfg!(target_os = "macos") {
             Os::MacOs

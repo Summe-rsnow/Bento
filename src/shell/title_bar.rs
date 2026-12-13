@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
 use crate::i18n::{self, bento_locale, BentoLocale, CopyKey};
+use crate::motion::{effective_duration_for, effective_scale, MotionToken, PRESS_SCALE};
 use crate::ui::{
     focus_ring, icon_action_with_tip, icons, segmented_icon_reactive, toggle_switch_labeled,
-    toolbar_separator, IconKind, MOTION_FAST_MS,
+    toolbar_separator, IconKind,
 };
 
 /// Builds a draggable hidden-title-bar frame reserving native window-button insets.
@@ -102,9 +103,9 @@ pub fn title_bar_brand_clickable(
                     .rounded_full()
                     .bg(move || theme().muted)
                     .hover(|s| s.bg(move || theme().accent))
-                    .active(|s| s.scale(0.96))
+                    .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
                     .transition_transform()
-                    .duration(MOTION_FAST_MS)
+                    .duration(move || effective_duration_for(MotionToken::Press))
                     .focus_visible(focus_ring)
                     .child(
                         text(format!("v{}", meta.version))

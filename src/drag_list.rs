@@ -7,10 +7,13 @@ use std::rc::Rc;
 
 use nsh_core::prelude::*;
 
+use crate::motion::{
+    drag_release_spring, is_reduced_motion, trigger_layout_animation, MotionToken, SELECTION_MS,
+};
+
 const SLOT_DEFAULT_GAP: f32 = 8.0;
 const SLOT_DRAG_OVERSHOOT: f32 = 10.0;
 const SLOT_HYSTERESIS: f32 = 2.0;
-const REORDER_ANIM_MS: f32 = 140.0;
 
 #[derive(Debug, Clone, PartialEq)]
 struct CardSlot {
@@ -178,7 +181,7 @@ impl DragList {
         }
         drag.to_index = next_to;
 
-        let instant = untracked(reduce_motion);
+        let instant = untracked(is_reduced_motion);
         let mut motions = self.motions.borrow_mut();
         for (idx, slot) in drag.slots.iter().enumerate() {
             if slot.id == id {
@@ -195,6 +198,32 @@ impl DragList {
         }
     }
 
+    /// Returns `(dragging_id, target_index)` while an item is being dragged so lists can
+    /// render a clear insertion indicator line without duplicating drag state (`K02`).
+    pub fn insertion_target(&self) -> Option<(u32, usize)> {
+        self.active.borrow().as_ref().map(|d| (d.id, d.to_index))
+    }
+
+    /// Keyboard-equivalent reorder helper moving `id` by `delta` (`-1` up, `+1` down)
+    /// within list bounds, invoking `on_reorder` with a one-shot `L` layout transition (`K02`).
+    pub fn move_by_step(&self, id: u32, delta: isize) -> bool {
+        if delta == 0 {
+            return false;
+        }
+        let ids = (self.get_ids)();
+        let Some(cur_idx) = ids.iter().position(|&item_id| item_id == id) else {
+            return false;
+        };
+        let next_idx = (cur_idx as isize + delta).clamp(0, ids.len().saturating_sub(1) as isize)
+            as usize;
+        if next_idx == cur_idx {
+            return false;
+        }
+        trigger_layout_animation(MotionToken::Layout);
+        (self.on_reorder)(id, next_idx);
+        true
+    }
+
     /// Completes the drag, invoking `on_reorder` if the item changed position.
     pub fn finish(&self, id: u32) {
         let taken = {
@@ -208,7 +237,7 @@ impl DragList {
         let Some(drag) = taken else {
             return;
         };
-        let instant = untracked(reduce_motion);
+        let instant = untracked(is_reduced_motion);
         let reordered = drag.to_index != drag.from_index;
 
         if reordered {
@@ -223,7 +252,7 @@ impl DragList {
                 if *slot_id == drag.id {
                     if !instant && residual.abs() > 0.5 {
                         motion.offset_y.set(residual);
-                        animate_offset(&motion.offset_y, 0.0, false);
+                        animate_release_spring(&motion.offset_y, 0.0, false);
                     } else {
                         motion.offset_y.set(0.0);
                     }
@@ -237,7 +266,7 @@ impl DragList {
             let mut motions = self.motions.borrow_mut();
             for motion in motions.values_mut() {
                 motion.last_shift = 0.0;
-                animate_offset(&motion.offset_y, 0.0, instant);
+                animate_release_spring(&motion.offset_y, 0.0, instant);
             }
         }
         self.dragging_id.set(None);
@@ -256,11 +285,11 @@ impl DragList {
         if taken.is_none() {
             return;
         }
-        let instant = untracked(reduce_motion);
+        let instant = untracked(is_reduced_motion);
         let mut motions = self.motions.borrow_mut();
         for motion in motions.values_mut() {
             motion.last_shift = 0.0;
-            animate_offset(&motion.offset_y, 0.0, instant);
+            animate_release_spring(&motion.offset_y, 0.0, instant);
         }
         drop(motions);
         self.dragging_id.set(None);
@@ -271,7 +300,15 @@ fn animate_offset(value: &AnimatedValue, to: f32, instant: bool) {
     if instant {
         value.set(to);
     } else {
-        value.timing(to, REORDER_ANIM_MS, Easing::EaseOut);
+        value.timing(to, SELECTION_MS, Easing::EaseInOut);
+    }
+}
+
+fn animate_release_spring(value: &AnimatedValue, to: f32, instant: bool) {
+    if instant {
+        value.set(to);
+    } else {
+        value.spring(to, drag_release_spring());
     }
 }
 
@@ -391,5 +428,70 @@ mod tests {
         let short_span = 120.0 + gap;
         assert_eq!(sibling_shift_for(0, 2, 0, short_span), short_span);
         assert_eq!(sibling_shift_for(1, 2, 0, short_span), short_span);
+    }
+
+    #[test]
+    fn keyboard_step_reorder_clamps_bounds_and_dispatches() {
+        use nsh_core::element::Root;
+        use nsh_core::{Core, MountItem};
+
+        thread_local! {
+            static MOVED: RefCell<Vec<(u32, usize)>> = const { RefCell::new(Vec::new()) };
+        }
+        MOVED.with(|m| m.borrow_mut().clear());
+
+        let mut core = Core::new(nsh_core::ApproxTextEngine, size(px(400.0), px(400.0)));
+
+        #[component]
+        fn DragProbe() -> impl IntoElement {
+            let ids = signal(vec![10_u32, 20, 30]);
+            let list = DragList::new(
+                move || ids.get(),
+                move |id, idx| {
+                    MOVED.with(|m| m.borrow_mut().push((id, idx)));
+                    ids.update(|vec| {
+                        if let Some(pos) = vec.iter().position(|&x| x == id) {
+                            let val = vec.remove(pos);
+                            vec.insert(idx, val);
+                        }
+                    });
+                },
+            );
+            let l1 = list.clone();
+            let l2 = list;
+            view()
+                .test_id("drag-down")
+                .on_press(move || {
+                    assert!(l1.move_by_step(10, 1));
+                    assert!(l1.move_by_step(10, 5));
+                    assert!(!l1.move_by_step(10, 1));
+                    assert!(l1.insertion_target().is_none());
+                })
+                .child(view().test_id("drag-up-noop").on_press(move || {
+                    assert!(!l2.move_by_step(20, -1));
+                }))
+        }
+
+        core.mount_root(&Root::of::<DragProbe>());
+        let batch = core.commit().unwrap();
+        let down_id = batch
+            .items
+            .iter()
+            .find_map(|i| match i {
+                MountItem::ViewProps { id, props }
+                    if props.test_id.as_deref() == Some("drag-down") =>
+                {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .unwrap();
+        core.component_event(
+            down_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
+        core.run_component_tasks();
+        MOVED.with(|m| assert_eq!(m.borrow().as_slice(), &[(10, 1), (10, 2)]));
     }
 }

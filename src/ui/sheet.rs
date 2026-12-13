@@ -9,9 +9,12 @@ use nsh_base::{button as base_button, dialog, theme};
 use nsh_core::prelude::*;
 
 use crate::i18n::{self, bento_locale, CopyKey};
+use crate::motion::{
+    drag_release_spring, effective_duration_for, is_reduced_motion, MotionToken, OVERLAY_ENTER_MS,
+};
 use crate::responsive::effective_safe_insets;
 
-use super::{color, focus_ring, icons, MOTION_FAST_MS};
+use super::{color, focus_ring, icons};
 
 /// Visual tone for an [`ActionSheetItem`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -67,6 +70,26 @@ pub fn action_sheet(
     let on_dialog_cancel = on_close.clone();
     let on_scrim = on_close.clone();
     let on_cancel = on_close.clone();
+    let on_drag_dismiss = on_close.clone();
+
+    let sheet_y = animated_value(0.0);
+    let sheet_opacity = animated_value(1.0);
+    let scrim_opacity = signal(1.0_f32);
+
+    if !untracked(is_reduced_motion) {
+        sheet_y.set(24.0);
+        sheet_opacity.set(0.0);
+        sheet_y.timing(0.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+        sheet_opacity.timing(1.0, OVERLAY_ENTER_MS, Easing::EaseOut);
+    }
+
+    effect(move || {
+        if is_reduced_motion() {
+            sheet_y.set(0.0);
+            sheet_opacity.set(1.0);
+            scrim_opacity.set(1.0);
+        }
+    });
 
     let mut rows = view().w_full().gap_1();
     for item in items {
@@ -94,7 +117,7 @@ pub fn action_sheet(
             .hover(|s| s.bg(move || theme().accent))
             .active(|s| s.bg(move || theme().muted))
             .transition_colors()
-            .duration(move || if reduce_motion() { 0.0 } else { MOTION_FAST_MS })
+            .duration(move || effective_duration_for(MotionToken::Hover))
             .focus_visible(focus_ring);
 
         if let Some(svg_markup) = item.icon {
@@ -135,7 +158,7 @@ pub fn action_sheet(
         );
     }
 
-    let mut sheet_card = view()
+    let sheet_card = view()
         .w_full()
         .max_w(px(520.0))
         .rounded_t(px(22.0))
@@ -150,6 +173,25 @@ pub fn action_sheet(
         .pr(px(pad_r))
         .pb(px(pad_b))
         .gap_2()
+        .bind_translate_y(&sheet_y)
+        .bind_opacity(&sheet_opacity)
+        .pan_activation(PanActivation::default().direction(PanDirection::Down))
+        .pan_values(None, Some(&sheet_y))
+        .on_pan_start(move |_: &PanEvent| {
+            scrim_opacity.set(0.85);
+        })
+        .on_pan_end(move |ev: &PanEvent| {
+            scrim_opacity.set(1.0);
+            if !ev.cancelled && (ev.translation.y.0 >= 72.0 || ev.velocity_y >= 420.0) {
+                on_drag_dismiss();
+            } else if is_reduced_motion() {
+                sheet_y.set(0.0);
+            } else {
+                let mut spring = drag_release_spring();
+                spring.velocity = Some(ev.velocity_y);
+                sheet_y.spring(0.0, spring);
+            }
+        })
         // Visual grab handle
         .child(
             view().w_full().items_center().pb_1().child(
@@ -176,7 +218,7 @@ pub fn action_sheet(
                 .hover(|s| s.bg(move || theme().accent))
                 .active(|s| s.opacity(0.85))
                 .transition_colors()
-                .duration(move || if reduce_motion() { 0.0 } else { MOTION_FAST_MS })
+                .duration(move || effective_duration_for(MotionToken::Hover))
                 .focus_visible(focus_ring)
                 .child(
                     text(move || i18n::tr(bento_locale(), CopyKey::Cancel))
@@ -185,10 +227,6 @@ pub fn action_sheet(
                         .text_color(move || theme().foreground),
                 ),
         );
-    if !reduce_motion() {
-        let enter = motion().entering(MotionPreset::FadeInUp);
-        sheet_card = sheet_card.bind_motion(&enter);
-    }
 
     let mut modal = dialog()
         .on_cancel(on_dialog_cancel)
@@ -204,6 +242,7 @@ pub fn action_sheet(
                 .absolute()
                 .inset_0()
                 .bg(move || color("scrim"))
+                .opacity(move || scrim_opacity.get())
                 .on_press(on_scrim),
         )
         .child(sheet_card)
