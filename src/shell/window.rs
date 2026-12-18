@@ -12,6 +12,8 @@ use nsh_core::element::desktop::{Window, WindowRef, current_window, on_reopen, w
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 
+use crate::settings_store::AppSettingsStore;
+
 /// Default `Storage` key used by [`remember_window_placement`].
 pub const DEFAULT_WINDOW_PLACEMENT_KEY: &str = "bento.window.placement.v1";
 
@@ -444,4 +446,35 @@ pub fn clear_window_progress(window: &WindowRef) {
     let mut attrs = WindowAttributes::default();
     attrs.progress = Some(None);
     window.set(attrs);
+}
+
+/// Configuration for [`desktop_app_bootstrap`].
+#[derive(Clone, Copy)]
+pub struct DesktopBootstrapConfig {
+    pub title: &'static str,
+    pub window: DesktopWindowOptions,
+    pub window_storage_key: &'static str,
+    pub base_theme_json: &'static str,
+    pub settings: AppSettingsStore,
+}
+
+/// Standard desktop application bootstrap wrapping [`desktop_window_with_options`]:
+/// applies [`AppSettingsStore`] (theme mode, locale, motion preference, font scale),
+/// binds reactive accent theming, and installs debounced [`remember_window_placement_with_key`].
+pub fn desktop_app_bootstrap<E: IntoElements>(
+    config: DesktopBootstrapConfig,
+    setup: impl Fn(WindowRef, AppSettingsStore) -> E + 'static,
+) -> Window {
+    desktop_window_with_options(config.title, config.window, move || {
+        let win = current_window();
+        config.settings.apply_all();
+        config.settings.bind_accent(config.base_theme_json);
+        remember_window_placement_with_key(
+            win.clone(),
+            config.window_storage_key,
+            config.window.min_width,
+            config.window.min_height,
+        );
+        setup(win, config.settings)
+    })
 }

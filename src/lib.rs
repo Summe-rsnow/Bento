@@ -12,6 +12,7 @@ pub mod keymap;
 pub mod motion;
 pub mod notifications;
 pub mod responsive;
+pub mod settings_store;
 pub mod shell;
 pub mod system_status;
 pub mod testing;
@@ -27,6 +28,7 @@ pub use format::sanitize_filename_segment;
 pub use i18n::{
     BentoLocale, LocaleCatalog, bento_locale, bento_locale_untracked, set_bento_locale,
 };
+pub use settings_store::{AppSettingsData, AppSettingsStore};
 pub use updater::AppMeta;
 
 /// The standard Bento Light/Dark semantic theme definition (`theme.json`).

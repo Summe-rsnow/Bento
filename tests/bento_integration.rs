@@ -27,10 +27,10 @@ use bento::ui::{
     action_busy, action_sheet, async_state_shell, bottom_nav_item, bottom_sheet,
     close_behavior_radio_group, close_behavior_selector, confirm_dialog, form_field, hotkey_badge,
     hotkey_editor, icon_action_spinning_with_tip, icons, keymap_settings_card, modal_dialog,
-    notice_toast, page_scroll_body, progress_modal_dialog, search_input_reactive,
-    search_input_with_submit, section_title_with_icon, segmented_text_group, segmented_text_item,
-    setting_row, sidebar_nav_item_reactive, skeleton_bar, skeleton_block, slider,
-    sliding_tab_strip, styled_context_menu, styled_menu, styled_menu_item,
+    motion_preference_picker, notice_toast, page_scroll_body, progress_modal_dialog,
+    search_input_reactive, search_input_with_submit, section_title_with_icon, segmented_text_group,
+    segmented_text_item, setting_row, sidebar_nav_item_reactive, skeleton_bar, skeleton_block,
+    slider, sliding_tab_strip, styled_context_menu, styled_menu, styled_menu_item,
     styled_menu_item_checked, styled_menu_separator, styled_popover, svg_icon, tag_input,
     text_field,
 };
@@ -2785,6 +2785,7 @@ fn keymap_recorder_page_scroll_about_panel_and_sliding_tabs_render_and_interact(
         let active_tab = signal("general");
         let sheet_open = signal(false);
         let change_count = signal(0usize);
+        let motion_pref = signal(bento::motion::MotionPreference::System);
         let meta = AppMeta {
             name: "Matcha",
             version: "1.7.0",
@@ -2811,6 +2812,10 @@ fn keymap_recorder_page_scroll_about_panel_and_sliding_tabs_render_and_interact(
                 24.0,
                 view()
                     .gap_3()
+                    .child(motion_preference_picker(
+                        move || motion_pref.get(),
+                        move |p| motion_pref.set(p),
+                    ))
                     .child(keymap_settings_card(keymap.clone(), move || {
                         change_count.update(|n| *n += 1);
                     }))

@@ -81,5 +81,8 @@
   "KeymapUnbind": "Clear shortcut",
   "KeymapResetOne": "Reset",
   "KeymapResetAll": "Reset all",
-  "KeymapReplace": "Replace"
+  "KeymapReplace": "Replace",
+  "MotionPrefSystem": "System",
+  "MotionPrefFull": "Full Motion",
+  "MotionPrefReduced": "Reduced"
 }

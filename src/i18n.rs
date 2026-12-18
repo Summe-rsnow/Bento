@@ -265,6 +265,9 @@ pub(crate) enum CopyKey {
     KeymapResetOne,
     KeymapResetAll,
     KeymapReplace,
+    MotionPrefSystem,
+    MotionPrefFull,
+    MotionPrefReduced,
 }
 
 impl CopyKey {
@@ -327,6 +330,9 @@ impl CopyKey {
             Self::KeymapResetOne => "KeymapResetOne",
             Self::KeymapResetAll => "KeymapResetAll",
             Self::KeymapReplace => "KeymapReplace",
+            Self::MotionPrefSystem => "MotionPrefSystem",
+            Self::MotionPrefFull => "MotionPrefFull",
+            Self::MotionPrefReduced => "MotionPrefReduced",
         }
     }
 }

@@ -47,7 +47,8 @@ pub use nav::{
 pub use progress::{progress_bar, progress_bar_indeterminate, progress_bar_labeled};
 pub use settings::{
     accent_color_picker, close_behavior_picker, close_behavior_radio_group,
-    close_behavior_selector, section_title_with_icon, setting_row, setting_row_action,
+    close_behavior_selector, motion_preference_picker, section_title_with_icon, setting_row,
+    setting_row_action,
 };
 pub use sheet::{
     ActionSheetItem, ActionSheetTone, action_sheet, adaptive_popover_or_sheet, bottom_sheet,

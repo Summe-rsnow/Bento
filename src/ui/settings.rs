@@ -15,7 +15,8 @@ use super::input::{radio_option_labeled, text_field};
 use super::surface::section_header;
 use super::{RadiusTier, focus_ring, radius_tier};
 use crate::motion::{
-    MotionToken, PRESS_SCALE, effective_duration_for, effective_scale, is_reduced_motion,
+    MotionPreference, MotionToken, PRESS_SCALE, effective_duration_for, effective_scale,
+    is_reduced_motion,
 };
 
 /// A two-column setting row with title & description on the left and a control on the right.
@@ -395,4 +396,23 @@ pub fn accent_color_picker(
                     .text_color(move || theme().destructive)
             },
         ))
+}
+
+/// Segmented 3-state selector (`System` / `Full Motion` / `Reduced`) driving [`crate::motion::MotionPreference`].
+pub fn motion_preference_picker(
+    current: impl Fn() -> MotionPreference + Copy + 'static,
+    on_select: impl Fn(MotionPreference) + Clone + 'static,
+) -> impl IntoElement {
+    let item = |pref: MotionPreference, key: CopyKey| {
+        let on_select = on_select.clone();
+        segmented_text_item(
+            move || current() == pref,
+            move || SharedString::from(i18n::tr(bento_locale(), key)),
+            move || on_select(pref),
+        )
+    };
+    segmented_text_group()
+        .child(item(MotionPreference::System, CopyKey::MotionPrefSystem))
+        .child(item(MotionPreference::Full, CopyKey::MotionPrefFull))
+        .child(item(MotionPreference::Reduced, CopyKey::MotionPrefReduced))
 }

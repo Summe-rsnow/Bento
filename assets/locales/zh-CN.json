@@ -81,5 +81,8 @@
   "KeymapUnbind": "清除快捷键",
   "KeymapResetOne": "恢复默认",
   "KeymapResetAll": "全部恢复默认",
-  "KeymapReplace": "替换"
+  "KeymapReplace": "替换",
+  "MotionPrefSystem": "跟随系统",
+  "MotionPrefFull": "完整动效",
+  "MotionPrefReduced": "减弱动效"
 }
