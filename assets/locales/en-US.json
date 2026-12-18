@@ -66,6 +66,7 @@
   "ErrInvalidProxy": "Invalid proxy URL: {err}",
   "ErrReadResponse": "Failed to read response: {err}",
   "ErrCheckRequest": "Update check request failed: {err}",
+  "AccentSystem": "System",
   "AccentDefault": "Default",
   "AccentCustomPlaceholder": "Custom hex color, e.g. #16803c",
   "AccentApply": "Apply",

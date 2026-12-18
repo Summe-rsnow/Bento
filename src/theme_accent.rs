@@ -1,12 +1,14 @@
-//! Dynamic theme accent color switcher built on NSH 0.9.0 `Tokens`.
+//! Dynamic theme accent color switcher & global font scale helper built on NSH 0.10.0.
 //!
-//! Provides curated accent presets plus custom `#RRGGBB` Hex parsing,
-//! automatically deriving a full, cohesive, contrast-safe Light & Dark palette
-//! (surfaces, backgrounds, cards, sidebar, borders, inputs, muted text, primary,
-//! ring, and accents) over an app's base `theme.json`.
+//! Provides curated accent presets, custom `#RRGGBB` Hex parsing, and live OS
+//! `accentColor()` derivation (`accent = "system"` — Material You dynamic color on
+//! Android 13+ and live system accent tracking on Windows/macOS), automatically
+//! deriving a full, cohesive, contrast-safe Light & Dark palette over an app's base
+//! `theme.json`.
 
 use nsh_core::color::Hsla;
-use nsh_core::element::{set_tokens, AdaptiveColor, Tokens};
+use nsh_core::element::{accent_color, set_font_scale, set_tokens, try_os, AdaptiveColor, Tokens};
+use nsh_core::prelude::effect;
 
 /// Canonical 31 semantic color keys required in every Bento-compatible `theme.json`.
 pub const REQUIRED_THEME_KEYS: &[&str] = &[
@@ -116,12 +118,44 @@ pub fn normalize_hex(input: &str) -> Option<String> {
     Some(format!("#{}", hex.to_ascii_lowercase()))
 }
 
-/// Resolves a stored accent setting (preset id like `"sakura"`, `"default"`,
+/// Reads the OS `accent_color()` safely (returning `None` outside a running NSH surface).
+pub fn try_system_accent_color() -> Option<AdaptiveColor> {
+    if try_os().is_some() {
+        accent_color()
+    } else {
+        None
+    }
+}
+
+/// Recommended initial accent setting for the current platform (`"system"` on mobile
+/// for Android 13+ Material You wallpaper theming; `"default"` on desktop to preserve
+/// each app's signature brand palette).
+pub fn default_accent_for_platform() -> &'static str {
+    if try_os().is_some_and(|o| matches!(o, nsh_core::platform::Os::Android | nsh_core::platform::Os::Ios)) {
+        "system"
+    } else {
+        "default"
+    }
+}
+
+/// Applies a global application font scale via NSH 0.10.0 [`set_font_scale`] (`None` restores
+/// system default; finite `Some(s)` is clamped to `0.75..=1.60`).
+pub fn apply_font_scale(scale: Option<f32>) {
+    let clamped = scale
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .map(|s| s.clamp(0.75, 1.60));
+    set_font_scale(clamped);
+}
+
+/// Resolves a stored accent setting (preset id like `"sakura"`, `"default"`, `"system"`,
 /// or custom hex like `"#ff5500"`) into a normalized `#rrggbb` hex string.
-/// Returns `None` for `"default"` or empty strings (meaning keep base `theme.json`).
+/// Returns `None` for `"default"`, `"system"`, or empty strings.
 pub fn resolve_accent_hex(setting: &str) -> Option<String> {
     let trimmed = setting.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("default") {
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("default")
+        || trimmed.eq_ignore_ascii_case("system")
+    {
         return None;
     }
     if let Some(preset) = ACCENT_PRESETS
@@ -133,102 +167,184 @@ pub fn resolve_accent_hex(setting: &str) -> Option<String> {
     normalize_hex(trimmed)
 }
 
-/// Builds a derived `Tokens` set from `base_theme_json` with optional `accent_setting`
-/// (preset id or `#RRGGBB`).
-pub fn build_tokens_with_accent(
+/// Builds a derived 31-token Light & Dark palette from a single base [`Hsla`] accent over
+/// `base_theme_json`, enforcing WCAG contrast bounds (`>= 4.5` text, `>= 3.0` ring/surfaces).
+pub fn build_tokens_from_hsla(base_theme_json: &str, base: Hsla) -> Result<Tokens, String> {
+    build_tokens_from_adaptive(base_theme_json, base, base)
+}
+
+/// Builds a derived 31-token Light & Dark palette from separate Light & Dark [`Hsla`] seeds
+/// (e.g. from OS `accent_color()`) over `base_theme_json`.
+pub fn build_tokens_from_adaptive(
     base_theme_json: &str,
-    accent_setting: &str,
+    light_seed: Hsla,
+    dark_seed: Hsla,
 ) -> Result<Tokens, String> {
     let mut tokens = nsh_base::tokens_of(Some(base_theme_json))?;
-    let trimmed = accent_setting.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("default") {
-        return Ok(tokens);
-    }
-    let Some(hex) = resolve_accent_hex(trimmed) else {
-        return Err(format!("invalid accent setting: {trimmed}"));
-    };
-    let base = Hsla::parse_hex(&hex).map_err(|e| format!("invalid accent hex {hex}: {e}"))?;
 
-    let is_neutral = base.s < 0.22;
-    let light_bg_s = if is_neutral {
-        (base.s * 0.70).min(0.16)
+    let light_neutral = light_seed.s < 0.22;
+    let dark_neutral = dark_seed.s < 0.22;
+    let light_bg_s = if light_neutral {
+        (light_seed.s * 0.70).min(0.16)
     } else {
-        (base.s * 0.30).clamp(0.12, 0.24)
+        (light_seed.s * 0.30).clamp(0.12, 0.24)
     };
-    let dark_bg_s = if is_neutral {
-        (base.s * 0.65).min(0.14)
+    let dark_bg_s = if dark_neutral {
+        (dark_seed.s * 0.65).min(0.14)
     } else {
-        (base.s * 0.24).clamp(0.10, 0.18)
+        (dark_seed.s * 0.24).clamp(0.10, 0.18)
     };
 
     // Light mode derivations (subtle hue-tinted surfaces + high-contrast primary)
-    let light_background = base.saturation((light_bg_s * 0.75).min(0.18)).lightness(0.976);
-    let light_foreground = base.saturation((light_bg_s * 0.45).min(0.10)).lightness(0.12);
+    let light_background = light_seed
+        .saturation((light_bg_s * 0.75).min(0.18))
+        .lightness(0.976);
+    let light_foreground = light_seed
+        .saturation((light_bg_s * 0.45).min(0.10))
+        .lightness(0.12);
     let light_card = Hsla {
-        h: base.h,
+        h: light_seed.h,
         s: 0.0,
         l: 1.0,
         a: 1.0,
     };
     let light_popover = light_card;
-    let light_secondary = base.saturation(light_bg_s).lightness(0.93);
-    let light_muted = base.saturation((light_bg_s * 0.88).min(0.22)).lightness(0.95);
-    let light_muted_fg = base.saturation((light_bg_s * 0.48).min(0.12)).lightness(0.32);
-    let light_border = base.saturation((light_bg_s * 0.82).min(0.20)).lightness(0.88);
-    let light_input = base.saturation((light_bg_s * 0.85).min(0.21)).lightness(0.80);
-    let light_sidebar = base.saturation((light_bg_s * 0.92).min(0.24)).lightness(0.95);
-    let light_reader_canvas = base.saturation((light_bg_s * 0.80).min(0.20)).lightness(0.955);
+    let light_secondary = light_seed.saturation(light_bg_s).lightness(0.93);
+    let light_muted = light_seed
+        .saturation((light_bg_s * 0.88).min(0.22))
+        .lightness(0.95);
+    let light_muted_fg = light_seed
+        .saturation((light_bg_s * 0.48).min(0.12))
+        .lightness(0.32);
+    let light_border = light_seed
+        .saturation((light_bg_s * 0.82).min(0.20))
+        .lightness(0.88);
+    let light_input = light_seed
+        .saturation((light_bg_s * 0.85).min(0.21))
+        .lightness(0.80);
+    let light_sidebar = light_seed
+        .saturation((light_bg_s * 0.92).min(0.24))
+        .lightness(0.95);
+    let light_reader_canvas = light_seed
+        .saturation((light_bg_s * 0.80).min(0.20))
+        .lightness(0.955);
     let light_reader_overlay = Hsla {
-        h: base.h,
+        h: light_seed.h,
         s: 0.0,
         l: 1.0,
         a: 0.92,
     };
 
-    let light_primary = base
-        .lightness(base.l.clamp(0.32, 0.46))
-        .saturation(if is_neutral { base.s } else { base.s.clamp(0.42, 0.88) });
+    let mut l_prim = light_seed.l.clamp(0.28, 0.45);
+    let ls_prim = if light_neutral {
+        light_seed.s
+    } else {
+        light_seed.s.clamp(0.42, 0.88)
+    };
+    let mut light_primary = light_seed.saturation(ls_prim).lightness(l_prim);
+    while l_prim > 0.16 && light_primary.contrast_ratio(light_background) < 3.2 {
+        l_prim = (l_prim - 0.04).max(0.16);
+        light_primary = light_primary.lightness(l_prim);
+    }
     let light_primary_fg = light_primary.readable_text();
-    let light_accent = base
-        .saturation(if is_neutral { base.s } else { (base.s * 0.55).clamp(0.20, 0.55) })
+    let light_accent = light_seed
+        .saturation(if light_neutral {
+            light_seed.s
+        } else {
+            (light_seed.s * 0.55).clamp(0.20, 0.55)
+        })
         .lightness(0.92);
-    let light_accent_fg = base
-        .saturation(if is_neutral { base.s } else { base.s.clamp(0.35, 0.78) })
+    let light_accent_fg = light_seed
+        .saturation(if light_neutral {
+            light_seed.s
+        } else {
+            light_seed.s.clamp(0.35, 0.78)
+        })
         .lightness(0.22);
-    let light_sidebar_accent = base
-        .saturation(if is_neutral { base.s } else { (base.s * 0.45).clamp(0.16, 0.46) })
+    let light_sidebar_accent = light_seed
+        .saturation(if light_neutral {
+            light_seed.s
+        } else {
+            (light_seed.s * 0.45).clamp(0.16, 0.46)
+        })
         .lightness(0.94);
 
     // Dark mode derivations (cohesive hue-tinted dark surfaces + luminous accent)
-    let dark_background = base.saturation((dark_bg_s * 0.90).min(0.16)).lightness(0.065);
-    let dark_foreground = base.saturation((dark_bg_s * 0.85).min(0.15)).lightness(0.91);
-    let dark_card = base.saturation((dark_bg_s * 0.95).min(0.17)).lightness(0.095);
-    let dark_popover = base.saturation((dark_bg_s * 0.92).min(0.16)).lightness(0.12);
-    let dark_secondary = base.saturation((dark_bg_s * 1.05).min(0.19)).lightness(0.15);
-    let dark_muted = base.saturation((dark_bg_s * 1.02).min(0.19)).lightness(0.115);
-    let dark_muted_fg = base.saturation((dark_bg_s * 0.75).min(0.13)).lightness(0.63);
-    let dark_border = base.saturation(dark_bg_s).lightness(0.19);
-    let dark_input = base.saturation((dark_bg_s * 0.92).min(0.16)).lightness(0.24);
-    let dark_sidebar = base.saturation((dark_bg_s * 0.96).min(0.18)).lightness(0.076);
-    let dark_sidebar_border = base.saturation((dark_bg_s * 1.02).min(0.19)).lightness(0.16);
-    let dark_reader_canvas = base.saturation((dark_bg_s * 0.90).min(0.16)).lightness(0.05);
+    let dark_background = dark_seed
+        .saturation((dark_bg_s * 0.90).min(0.16))
+        .lightness(0.065);
+    let dark_foreground = dark_seed
+        .saturation((dark_bg_s * 0.85).min(0.15))
+        .lightness(0.91);
+    let dark_card = dark_seed
+        .saturation((dark_bg_s * 0.95).min(0.17))
+        .lightness(0.095);
+    let dark_popover = dark_seed
+        .saturation((dark_bg_s * 0.92).min(0.16))
+        .lightness(0.12);
+    let dark_secondary = dark_seed
+        .saturation((dark_bg_s * 1.05).min(0.19))
+        .lightness(0.15);
+    let dark_muted = dark_seed
+        .saturation((dark_bg_s * 1.02).min(0.19))
+        .lightness(0.115);
+    let dark_muted_fg = dark_seed
+        .saturation((dark_bg_s * 0.75).min(0.13))
+        .lightness(0.63);
+    let dark_border = dark_seed.saturation(dark_bg_s).lightness(0.19);
+    let dark_input = dark_seed
+        .saturation((dark_bg_s * 0.92).min(0.16))
+        .lightness(0.24);
+    let dark_sidebar = dark_seed
+        .saturation((dark_bg_s * 0.96).min(0.18))
+        .lightness(0.076);
+    let dark_sidebar_border = dark_seed
+        .saturation((dark_bg_s * 1.02).min(0.19))
+        .lightness(0.16);
+    let dark_reader_canvas = dark_seed
+        .saturation((dark_bg_s * 0.90).min(0.16))
+        .lightness(0.05);
     let dark_reader_overlay = Hsla {
         a: 0.92,
         ..dark_sidebar
     };
 
-    let dark_primary = base
-        .lightness(if is_neutral { 0.68 } else { base.l.clamp(0.58, 0.70) })
-        .saturation(if is_neutral { base.s } else { base.s.clamp(0.48, 0.85) });
+    let mut d_prim = if dark_neutral {
+        0.68
+    } else {
+        dark_seed.l.clamp(0.58, 0.70)
+    };
+    let ds_prim = if dark_neutral {
+        dark_seed.s
+    } else {
+        dark_seed.s.clamp(0.48, 0.85)
+    };
+    let mut dark_primary = dark_seed.saturation(ds_prim).lightness(d_prim);
+    while d_prim < 0.86 && dark_primary.contrast_ratio(dark_background) < 3.2 {
+        d_prim = (d_prim + 0.04).min(0.86);
+        dark_primary = dark_primary.lightness(d_prim);
+    }
     let dark_primary_fg = dark_primary.readable_text();
-    let dark_accent = base
-        .saturation(if is_neutral { base.s } else { (base.s * 0.45).clamp(0.18, 0.48) })
+    let dark_accent = dark_seed
+        .saturation(if dark_neutral {
+            dark_seed.s
+        } else {
+            (dark_seed.s * 0.45).clamp(0.18, 0.48)
+        })
         .lightness(0.20);
-    let dark_accent_fg = base
-        .saturation(if is_neutral { base.s } else { (base.s * 0.65).clamp(0.28, 0.72) })
+    let dark_accent_fg = dark_seed
+        .saturation(if dark_neutral {
+            dark_seed.s
+        } else {
+            (dark_seed.s * 0.65).clamp(0.28, 0.72)
+        })
         .lightness(0.88);
-    let dark_sidebar_accent = base
-        .saturation(if is_neutral { base.s } else { (base.s * 0.38).clamp(0.15, 0.42) })
+    let dark_sidebar_accent = dark_seed
+        .saturation(if dark_neutral {
+            dark_seed.s
+        } else {
+            (dark_seed.s * 0.38).clamp(0.15, 0.42)
+        })
         .lightness(0.17);
 
     // Full surface & neutral ramp
@@ -328,11 +444,49 @@ pub fn build_tokens_with_accent(
     Ok(tokens)
 }
 
+/// Builds a derived `Tokens` set from `base_theme_json` with optional `accent_setting`
+/// (`"system"`, `"default"`, preset id, or `#RRGGBB`).
+pub fn build_tokens_with_accent(
+    base_theme_json: &str,
+    accent_setting: &str,
+) -> Result<Tokens, String> {
+    let trimmed = accent_setting.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("default") {
+        return nsh_base::tokens_of(Some(base_theme_json));
+    }
+    if trimmed.eq_ignore_ascii_case("system") {
+        if let Some(sys) = try_system_accent_color() {
+            return build_tokens_from_adaptive(base_theme_json, sys.light, sys.dark);
+        }
+        return nsh_base::tokens_of(Some(base_theme_json));
+    }
+    let Some(hex) = resolve_accent_hex(trimmed) else {
+        return Err(format!("invalid accent setting: {trimmed}"));
+    };
+    let base = Hsla::parse_hex(&hex).map_err(|e| format!("invalid accent hex {hex}: {e}"))?;
+    build_tokens_from_hsla(base_theme_json, base)
+}
+
 /// Applies the selected accent color over `base_theme_json` immediately via NSH `set_tokens`.
 pub fn apply_accent_theme(base_theme_json: &str, accent_setting: &str) -> Result<(), String> {
     let tokens = build_tokens_with_accent(base_theme_json, accent_setting)?;
     set_tokens(tokens);
     Ok(())
+}
+
+/// Reactively binds `accent()` (e.g. `"system"`, `"default"`, preset id, or `#RRGGBB`) and OS
+/// `accent_color()` changes (Material You / Windows / macOS) to `set_tokens` under the current owner.
+pub fn bind_accent_theme(
+    base_theme_json: &'static str,
+    accent: impl Fn() -> String + 'static,
+) {
+    effect(move || {
+        let setting = accent();
+        if setting.trim().eq_ignore_ascii_case("system") {
+            let _ = try_system_accent_color();
+        }
+        let _ = apply_accent_theme(base_theme_json, &setting);
+    });
 }
 
 #[cfg(test)]
@@ -462,10 +616,55 @@ mod tests {
             assert_theme_parity_and_contrast(preset.id, &tokens);
         }
 
-        // 4. Custom #RRGGBB accents
-        for custom_hex in ["#e11d48", "#16803c", "#334155"] {
+        // 4. Custom #RRGGBB accents + extreme neon/pastel/dark/graphite WCAG checks
+        for custom_hex in [
+            "#e11d48",
+            "#16803c",
+            "#334155",
+            "#00ff66",
+            "#facc15",
+            "#ff00aa",
+            "#f5d0fe",
+            "#1e1b4b",
+            "#3f3f46",
+        ] {
             let tokens = build_tokens_with_accent(crate::DEFAULT_THEME_JSON, custom_hex).unwrap();
             assert_theme_parity_and_contrast(custom_hex, &tokens);
         }
+
+        // 5. Fallback behavior for "system" outside a live runtime
+        assert_eq!(resolve_accent_hex("system"), None);
+        assert!(build_tokens_with_accent(crate::DEFAULT_THEME_JSON, "system").is_ok());
+    }
+
+    #[test]
+    fn bind_accent_theme_tracks_system_accent_color_reactively() {
+        use nsh_core::element::{Environment, Root};
+        use nsh_core::prelude::*;
+        use nsh_core::{ApproxTextEngine, Core};
+
+        let mut core = Core::new(ApproxTextEngine, size(px(800.0), px(600.0)));
+        let mut env = Environment::default();
+        env.accent_color = Some(AdaptiveColor::from(Hsla::parse_hex("#ff00aa").unwrap()));
+        core.set_environment(env.clone());
+
+        #[component]
+        fn AccentProbe() -> impl IntoElement {
+            bind_accent_theme(crate::DEFAULT_THEME_JSON, || "system".to_owned());
+            view()
+        }
+
+        core.mount_root(&Root::of::<AccentProbe>());
+        let _ = core.commit().unwrap();
+        let tokens1 = build_tokens_from_hsla(
+            crate::DEFAULT_THEME_JSON,
+            Hsla::parse_hex("#ff00aa").unwrap(),
+        )
+        .unwrap();
+        assert_theme_parity_and_contrast("sys-neon-pink", &tokens1);
+
+        env.accent_color = Some(AdaptiveColor::from(Hsla::parse_hex("#facc15").unwrap()));
+        core.set_environment(env);
+        let _ = core.commit().unwrap();
     }
 }

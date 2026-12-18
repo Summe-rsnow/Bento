@@ -66,6 +66,7 @@
   "ErrInvalidProxy": "代理地址无效：{err}",
   "ErrReadResponse": "读取响应失败：{err}",
   "ErrCheckRequest": "检查更新请求失败：{err}",
+  "AccentSystem": "跟随系统",
   "AccentDefault": "默认",
   "AccentCustomPlaceholder": "自定义 Hex 颜色，如 #16803c",
   "AccentApply": "应用",

@@ -240,6 +240,7 @@ pub(crate) enum CopyKey {
     ErrMissingTagName,
 
     // Settings controls
+    AccentSystem,
     AccentDefault,
     AccentCustomPlaceholder,
     AccentApply,
@@ -294,6 +295,7 @@ impl CopyKey {
             Self::AboutReleasesLink => "AboutReleasesLink",
             Self::AboutCloseBtn => "AboutCloseBtn",
             Self::ErrMissingTagName => "ErrMissingTagName",
+            Self::AccentSystem => "AccentSystem",
             Self::AccentDefault => "AccentDefault",
             Self::AccentCustomPlaceholder => "AccentCustomPlaceholder",
             Self::AccentApply => "AccentApply",

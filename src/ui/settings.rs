@@ -7,7 +7,7 @@ use nsh_core::prelude::*;
 
 use crate::i18n::{self, bento_locale, BentoLocale, CopyKey};
 use crate::shell::{CloseBehavior, NoticeCenter};
-use crate::theme_accent::{normalize_hex, ACCENT_PRESETS};
+use crate::theme_accent::{normalize_hex, try_system_accent_color, ACCENT_PRESETS};
 
 use super::button::{action_sm, segmented_text_group, segmented_text_item, ButtonKind};
 use super::icons::{self, svg_icon};
@@ -283,6 +283,16 @@ pub fn accent_color_picker(
     let invalid_hex = signal(false);
 
     let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5();
+    chips = chips.child(accent_chip(
+        move || current().trim().eq_ignore_ascii_case("system"),
+        move || try_system_accent_color().unwrap_or_else(|| theme().primary),
+        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::AccentSystem)),
+        move || {
+            custom_hex.set(String::new());
+            invalid_hex.set(false);
+            on_select("system".to_owned());
+        },
+    ));
     if let Some(default_color) = default_dot_color {
         chips = chips.child(accent_chip(
             move || {
