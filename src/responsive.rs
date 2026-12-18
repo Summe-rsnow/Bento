@@ -3,6 +3,35 @@
 
 use crate::shell::is_mobile_platform;
 use nsh_core::prelude::*;
+use serde::{Deserialize, Serialize};
+
+/// Semantic cover card size preset (`Small` / `Large`) replacing fixed 2/3-column mobile caps
+/// so wide phones, foldables, and tablets dynamically display more columns when room allows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardSize {
+    /// Dense compact cards (`3` columns on standard phones, `6–9` on tablets).
+    #[default]
+    Small,
+    /// Spacious large cards (`2` columns on standard phones, `4–6` on tablets).
+    Large,
+}
+
+impl CardSize {
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Large => "large",
+        }
+    }
+
+    pub fn from_key(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "large" | "big" | "2" => Self::Large,
+            _ => Self::Small,
+        }
+    }
+}
 
 /// Effective safe-area insets in logical points, incorporating platform fallbacks
 /// for display cutouts (notches / punch-holes), system gesture bars, and modern
@@ -273,22 +302,46 @@ pub struct CardGridSpec {
 }
 
 impl CardGridSpec {
-    /// Preset for book/comic cover cards (`Matcha` / `Mango`).
+    /// Preset for book/comic cover cards (`Matcha` / `Mango`), defaulting to `Small` density.
     pub const fn media(is_mobile: bool) -> Self {
-        Self {
-            target_w: 168.0,
-            min_w: 110.0,
-            max_w: 224.0,
-            min_cols: 2,
-            gap: if is_mobile { 8.0 } else { 12.0 },
-            compact_breakpoint: 540.0,
-            compact_target_w: 112.0,
-            compact_min_w: 80.0,
-            compact_max_w: 152.0,
-            compact_min_cols: 3,
-            fallback_w: 152.0,
-            compact_fallback_w: 104.0,
-            is_mobile,
+        Self::media_sized(is_mobile, CardSize::Small)
+    }
+
+    /// Adaptive book/comic cover grid specification tuned by [`CardSize`]:
+    /// - `Small`: `~104pt` target on mobile (`3` cols on phones, `6–9` cols on tablets), `~144pt` on desktop
+    /// - `Large`: `~152pt` target on mobile (`2` cols on phones, `4–6` cols on tablets), `~184pt` on desktop
+    pub const fn media_sized(is_mobile: bool, size: CardSize) -> Self {
+        match size {
+            CardSize::Small => Self {
+                target_w: 144.0,
+                min_w: 108.0,
+                max_w: 184.0,
+                min_cols: 3,
+                gap: if is_mobile { 8.0 } else { 12.0 },
+                compact_breakpoint: 540.0,
+                compact_target_w: 104.0,
+                compact_min_w: 84.0,
+                compact_max_w: 148.0,
+                compact_min_cols: 3,
+                fallback_w: 144.0,
+                compact_fallback_w: 104.0,
+                is_mobile,
+            },
+            CardSize::Large => Self {
+                target_w: 184.0,
+                min_w: 148.0,
+                max_w: 236.0,
+                min_cols: 2,
+                gap: if is_mobile { 8.0 } else { 12.0 },
+                compact_breakpoint: 540.0,
+                compact_target_w: 152.0,
+                compact_min_w: 132.0,
+                compact_max_w: 196.0,
+                compact_min_cols: 2,
+                fallback_w: 184.0,
+                compact_fallback_w: 152.0,
+                is_mobile,
+            },
         }
     }
 
@@ -478,6 +531,25 @@ mod tests {
         let (m_cols, m_w) = grid_columns_and_width_for(366.0, media_m);
         assert_eq!(m_cols, 3);
         assert!((100.0..=124.0).contains(&m_w));
+
+        // Large shows 2 cols on a 366dp phone, while scaling up to 4-5+ cols on an 800dp tablet
+        let phone_large =
+            grid_columns_and_width_for(366.0, CardGridSpec::media_sized(true, CardSize::Large));
+        assert_eq!(phone_large.0, 2);
+        let tablet_large =
+            grid_columns_and_width_for(800.0, CardGridSpec::media_sized(true, CardSize::Large));
+        assert!(
+            tablet_large.0 >= 4,
+            "tablet Large cols = {}",
+            tablet_large.0
+        );
+        let tablet_small =
+            grid_columns_and_width_for(800.0, CardGridSpec::media_sized(true, CardSize::Small));
+        assert!(
+            tablet_small.0 >= 6,
+            "tablet Small cols = {}",
+            tablet_small.0
+        );
 
         let tile = CardGridSpec::portrait_tile();
         for container_w in [540.0_f32, 760.0, 1020.0, 1280.0] {
