@@ -1,7 +1,30 @@
-//! Cross-platform file manager and local document launchers.
+//! Cross-platform file manager and local document launchers backed by NSH 0.10.0 native APIs.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use nsh_core::element::Answer;
+use nsh_core::file_dialog::SaveDialog;
+use nsh_core::prelude::{move_to_trash, open_path, pick_save_path, reveal_path, try_os};
+
+fn normalize_absolute_path(path: &Path) -> std::io::Result<PathBuf> {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::path::absolute(path)?
+    };
+    #[cfg(target_os = "windows")]
+    {
+        let s = abs.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\UNC\") {
+            return Ok(PathBuf::from(format!(r"\\{stripped}")));
+        }
+        if let Some(stripped) = s.strip_prefix(r"\\?\") {
+            return Ok(PathBuf::from(stripped));
+        }
+    }
+    Ok(abs)
+}
 
 #[cfg(not(target_os = "windows"))]
 fn open_with_system_launcher(path: &Path) -> std::io::Result<()> {
@@ -23,8 +46,7 @@ fn open_with_system_launcher(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Validates a Windows local file path before passing it to `ShellExecuteW` (never `cmd.exe`).
-#[cfg(any(target_os = "windows", test))]
+/// Validates a local file path before passing it to native OS launchers.
 pub(super) fn validate_local_file_path(path: &Path) -> std::io::Result<()> {
     if path.as_os_str().is_empty() {
         return Err(std::io::Error::new(
@@ -47,108 +69,86 @@ pub(super) fn validate_local_file_path(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
-fn windows_shell_open(path: &Path) -> std::io::Result<()> {
-    use std::ffi::c_void;
-    use std::os::windows::ffi::OsStrExt;
-
-    validate_local_file_path(path)?;
-
-    const SW_SHOWNORMAL: i32 = 1;
-
-    #[link(name = "shell32")]
-    unsafe extern "system" {
-        fn ShellExecuteW(
-            hwnd: *mut c_void,
-            lp_operation: *const u16,
-            lp_file: *const u16,
-            lp_parameters: *const u16,
-            lp_directory: *const u16,
-            n_show_cmd: i32,
-        ) -> isize;
-    }
-
-    let op_w: Vec<u16> = std::ffi::OsStr::new("open")
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    let file_w: Vec<u16> = path
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-
-    // SAFETY: `op_w` and `file_w` are NUL-terminated UTF-16 buffers; null pointers are
-    // valid for optional `hwnd`, `lp_parameters`, and `lp_directory` arguments.
-    let result = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            op_w.as_ptr(),
-            file_w.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    if result > 32 {
-        Ok(())
-    } else if result == 0 {
-        Err(std::io::Error::other(
-            "ShellExecuteW failed (out of memory or resources)",
-        ))
-    } else {
-        Err(std::io::Error::from_raw_os_error(result as i32))
-    }
-}
-
-/// Opens a local directory in the system file manager.
-///
-/// Uses OS commands instead of `nsh_core::open_url` (which rejects Windows drive-letter paths in NSH 0.6.1).
+/// Opens a local directory in the system file manager using NSH 0.10.0 `open_path`.
 pub fn open_directory(path: &Path) -> std::io::Result<()> {
+    validate_local_file_path(path)?;
+    let abs = normalize_absolute_path(path)?;
+    if try_os().is_some() {
+        let _ = open_path(abs);
+        return Ok(());
+    }
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer").arg(path).spawn().map(|_| ())
+        Command::new("explorer").arg(abs).spawn().map(|_| ())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        open_with_system_launcher(path)
+        open_with_system_launcher(&abs)
     }
 }
 
-/// Opens a local file (e.g. `manifest.json`) in the default editor/viewer.
-///
-/// On Windows, calls Win32 `ShellExecuteW` directly instead of `cmd /c start` so filenames
-/// containing `&`, `|`, `^`, `%`, or spaces cannot trigger shell metacharacter interpretation.
+/// Opens a local file (e.g. `manifest.json`) in the default editor/viewer using NSH 0.10.0 `open_path`.
 pub fn open_local_file(path: &Path) -> std::io::Result<()> {
+    validate_local_file_path(path)?;
+    let abs = normalize_absolute_path(path)?;
+    if try_os().is_some() {
+        let _ = open_path(abs);
+        return Ok(());
+    }
     #[cfg(target_os = "windows")]
     {
-        windows_shell_open(path)
+        let _ = Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler"])
+            .arg(abs)
+            .spawn()?;
+        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        open_with_system_launcher(path)
+        open_with_system_launcher(&abs)
     }
 }
 
-/// Reveals and selects `path` in the system file manager (falling back to opening its
-/// containing directory when `path` is a root or cannot be selected directly).
+/// Reveals and selects `path` in the system file manager using NSH 0.10.0 `reveal_path`
+/// (falling back to opening its containing directory when `path` does not exist or is a root).
 pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
+    if path.as_os_str().is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "cannot reveal an empty path",
+        ));
+    }
+    if path.to_string_lossy().contains('\0') {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "file path cannot contain NUL characters",
+        ));
+    }
+    let abs = normalize_absolute_path(path)?;
+    if try_os().is_some() {
+        if abs.exists() && abs.file_name().is_some() {
+            let _ = reveal_path(abs);
+            return Ok(());
+        }
+        if let Some(dir) = existing_fallback_dir(&abs) {
+            let _ = open_path(dir.to_path_buf());
+            return Ok(());
+        }
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("path does not exist: {}", path.display()),
+        ));
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
 
-        if path.as_os_str().is_empty() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "cannot reveal an empty path",
-            ));
-        }
-        if let Some(raw_arg) = windows_select_raw_arg(path) {
+        if let Some(raw_arg) = windows_select_raw_arg(&abs) {
             Command::new("explorer")
                 .raw_arg(raw_arg)
                 .spawn()
                 .map(|_| ())
-        } else if let Some(dir) = windows_fallback_dir(path) {
+        } else if let Some(dir) = existing_fallback_dir(&abs) {
             Command::new("explorer").arg(dir).spawn().map(|_| ())
         } else {
             Err(std::io::Error::new(
@@ -159,13 +159,33 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     }
     #[cfg(target_os = "macos")]
     {
-        Command::new("open").arg("-R").arg(path).spawn().map(|_| ())
+        Command::new("open").arg("-R").arg(&abs).spawn().map(|_| ())
     }
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
-        let dir = linux_reveal_dir(path);
+        let dir = linux_reveal_dir(&abs);
         Command::new("xdg-open").arg(dir).spawn().map(|_| ())
     }
+}
+
+/// Async NSH 0.10.0 native file/folder open (`open_path`).
+pub fn open_path_async(path: impl Into<PathBuf>) -> Answer<Result<(), String>> {
+    open_path(path)
+}
+
+/// Async NSH 0.10.0 native file-manager reveal (`reveal_path`).
+pub fn reveal_path_async(path: impl Into<PathBuf>) -> Answer<Result<(), String>> {
+    reveal_path(path)
+}
+
+/// Async NSH 0.10.0 native safe delete to OS Trash / Recycle Bin (`move_to_trash`).
+pub fn move_to_trash_async(path: impl Into<PathBuf>) -> Answer<Result<Option<PathBuf>, String>> {
+    move_to_trash(path)
+}
+
+/// Async NSH 0.10.0 native system save dialog (`pick_save_path`).
+pub fn pick_save_path_async(dialog: SaveDialog) -> Answer<Result<Option<PathBuf>, String>> {
+    pick_save_path(dialog)
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -181,9 +201,8 @@ pub(super) fn windows_select_raw_arg(path: &Path) -> Option<String> {
     Some(format!("/select,\"{normalized}\""))
 }
 
-#[cfg(any(target_os = "windows", test))]
-pub(super) fn windows_fallback_dir(path: &Path) -> Option<&Path> {
-    if path.file_name().is_none() && !path.as_os_str().is_empty() {
+pub(super) fn existing_fallback_dir(path: &Path) -> Option<&Path> {
+    if path.file_name().is_none() && !path.as_os_str().is_empty() && path.exists() {
         return Some(path);
     }
     let mut cur = path.parent();
@@ -194,6 +213,11 @@ pub(super) fn windows_fallback_dir(path: &Path) -> Option<&Path> {
         cur = dir.parent();
     }
     None
+}
+
+#[cfg(test)]
+pub(super) fn windows_fallback_dir(path: &Path) -> Option<&Path> {
+    existing_fallback_dir(path)
 }
 
 #[cfg(any(all(not(target_os = "windows"), not(target_os = "macos")), test))]

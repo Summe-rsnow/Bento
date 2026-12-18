@@ -66,3 +66,29 @@ pub fn is_mobile_platform() -> bool {
         nsh_core::platform::Os::Android | nsh_core::platform::Os::Ios
     )
 }
+
+/// Attaches mouse side-button (`AuxClickButton::Back` / `AuxClickButton::Forward`)
+/// navigation handlers onto `container` via NSH 0.10.0 `on_aux_click`.
+pub fn bind_aux_navigation(
+    container: nsh_core::prelude::View,
+    on_back: impl Fn() + 'static,
+    on_forward: impl Fn() + 'static,
+) -> nsh_core::prelude::View {
+    use nsh_core::prelude::{AuxClickButton, AuxClickEvent, Interactive};
+    container.on_aux_click(move |ev: &AuxClickEvent| match ev.button {
+        AuxClickButton::Back => on_back(),
+        AuxClickButton::Forward => on_forward(),
+        _ => {}
+    })
+}
+
+/// Attaches a horizontal scroll view with soft edge fade (`fadingEdgeLength`) so
+/// horizontal chips/tabs never hard-clip at container bounds.
+pub fn horizontal_fading_scroll(edge_len: f32) -> nsh_core::prelude::Scroll {
+    use nsh_core::prelude::{px, scroll, Scrollable};
+    use nsh_core::FadingEdge;
+    scroll()
+        .horizontal()
+        .scrollbar(false)
+        .fading_edge_length(move || FadingEdge::both(px(edge_len.max(0.0))))
+}

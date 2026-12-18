@@ -169,3 +169,68 @@ fn validate_local_file_path_rejects_empty_nul_and_missing_files() {
         );
     }
 }
+
+#[test]
+fn launcher_handles_unicode_paths_and_aux_navigation_in_core() {
+    use nsh_core::element::Root;
+    use nsh_core::{ApproxTextEngine, AuxClickButton, AuxClickEvent, Core, MountItem};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let temp_dir = std::env::temp_dir().join("bento_测试路径_launcher");
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let sample = temp_dir.join("测试文件 & 空格.txt");
+    std::fs::write(&sample, b"hello").unwrap();
+    assert!(validate_local_file_path(&sample).is_ok());
+    let _ = std::fs::remove_dir_all(&temp_dir);
+
+    let mut core = Core::new(ApproxTextEngine, size(px(400.0), px(300.0)));
+    let backs = Rc::new(Cell::new(0_u32));
+    let forwards = Rc::new(Cell::new(0_u32));
+    let b_ref = Rc::clone(&backs);
+    let f_ref = Rc::clone(&forwards);
+
+    #[component]
+    fn AuxProbe() -> impl IntoElement {
+        view()
+    }
+    let _ = AuxProbe;
+
+    // Test bind_aux_navigation + horizontal_fading_scroll mount cleanly via Core
+    thread_local! {
+        static BACK_CNT: Cell<u32> = const { Cell::new(0) };
+        static FWD_CNT: Cell<u32> = const { Cell::new(0) };
+    }
+    BACK_CNT.with(|c| c.set(0));
+    FWD_CNT.with(|c| c.set(0));
+    let _ = (b_ref, f_ref);
+
+    #[component]
+    fn NavHarness() -> impl IntoElement {
+        bind_aux_navigation(
+            view().test_id("aux-target").child(horizontal_fading_scroll(16.0)),
+            || BACK_CNT.with(|c| c.set(c.get() + 1)),
+            || FWD_CNT.with(|c| c.set(c.get() + 1)),
+        )
+    }
+
+    core.mount_root(&Root::of::<NavHarness>());
+    let batch = core.commit().unwrap();
+    let target_id = batch
+        .items
+        .iter()
+        .find_map(|i| match i {
+            MountItem::ViewProps { id, props } if props.test_id.as_deref() == Some("aux-target") => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let mut back_ev = AuxClickEvent::default();
+    back_ev.button = AuxClickButton::Back;
+    core.component_event(target_id, EventKind::AuxClick, &EventPayload::AuxClick(back_ev));
+    let mut fwd_ev = AuxClickEvent::default();
+    fwd_ev.button = AuxClickButton::Forward;
+    core.component_event(target_id, EventKind::AuxClick, &EventPayload::AuxClick(fwd_ev));
+    core.run_component_tasks();
+    assert_eq!(BACK_CNT.with(|c| c.get()), 1);
+    assert_eq!(FWD_CNT.with(|c| c.get()), 1);
+}

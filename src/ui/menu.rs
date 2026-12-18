@@ -70,6 +70,7 @@ fn menu_item_base(on_select: impl Fn() + 'static) -> MenuItemElement {
 /// shadow, and subtle fade/scale entrance and exit transitions.
 pub fn styled_popover() -> PopoverElement {
     popover()
+        .close_on_press_outside(true)
         .offset(px(6.0))
         .margin(px(8.0))
         .popup_style(|s| popover_surface_style(s).p_3())
@@ -81,6 +82,7 @@ pub fn styled_popover() -> PopoverElement {
 pub fn styled_context_menu() -> ContextMenuElement {
     let margin = if crate::shell::is_mobile_platform() { 16.0 } else { 8.0 };
     context_menu()
+        .close_on_press_outside(true)
         .offset(px(4.0))
         .margin(px(margin))
         .popup_style(menu_surface_style)
@@ -92,6 +94,7 @@ pub fn styled_context_menu() -> ContextMenuElement {
 pub fn styled_menu() -> MenuElement {
     let margin = if crate::shell::is_mobile_platform() { 16.0 } else { 8.0 };
     menu()
+        .close_on_press_outside(true)
         .offset(px(4.0))
         .margin(px(margin))
         .popup_style(menu_surface_style)
