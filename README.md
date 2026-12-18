@@ -6,12 +6,12 @@
 
 **NSH 桌面工具家族的共享原生 UI 组件库、图标库与桌面壳基础设施**
 
-基于 **Rust + [NSH](https://github.com/longbridge/nsh) `0.9.0`** 构建，纯原生渲染，无 JavaScript 运行时开销。
+基于 **Rust + [NSH](https://github.com/longbridge/nsh) `0.10.0`** 构建，纯原生渲染，无 JavaScript 运行时开销。
 
 <p>
   <a href="https://github.com/Summe-rsnow/Bento/tags"><img src="https://img.shields.io/github/v/tag/Summe-rsnow/Bento?style=flat-square&label=Tag&color=10b981" alt="Latest Tag" /></a>
   <img src="https://img.shields.io/badge/Rust-2024-orange?style=flat-square&logo=rust" alt="Rust 2024" />
-  <img src="https://img.shields.io/badge/NSH-0.9.0-6366f1?style=flat-square" alt="NSH 0.9.0" />
+  <img src="https://img.shields.io/badge/NSH-0.10.0-6366f1?style=flat-square" alt="NSH 0.10.0" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0ea5e9?style=flat-square" alt="Platform Windows | Android" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-146c2e?style=flat-square" alt="License Apache-2.0" /></a>
 </p>
@@ -55,6 +55,9 @@
 | `updater` | `AppMeta`、GitHub Releases SemVer 更新检测（`run_update_check` / `trigger_update_check`，强制 HTTPS 链接）与共用「关于与更新」弹窗 |
 | `format` | 字节体积、千分位计数、Windows `FILETIME` 本地时间格式化与跨平台安全文件名清洗（`sanitize_filename_segment`） |
 | `testing` | 轻量内存存储后端 `MemoryStorage`（`StorageBackend`），供单元测试与 `nsh_testing::Headless` 复用 |
+| `settings_store` | 统一跨应用配置存储（`AppSettingsStore` / `AppSettingsData`）：持久化主题模式、动态强调色、字号缩放、语言、关闭行为、动效偏好与快捷键 |
+| `keymap` | 桌面快捷键注册表与可视化录入（`shortcut_recorder_button` / `keymap_settings_card`），自动屏蔽保留键并解决冲突 |
+| `motion` | Motion 2.1 物理弹簧预设（`press_spring` / `selection_spring` / `sheet_spring` / `drag_release_spring_with_velocity`）、3 态 `MotionPreference` 与毛玻璃 `effective_glass` 回退 |
 | `theme.json` | 家族共用浅色 / 深色语义色 Token（`DEFAULT_THEME_JSON`） |
 
 ---
@@ -65,12 +68,13 @@
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.0.1" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.0" }
 
-# 本地联调时可临时启用：
-# [patch."https://github.com/Summe-rsnow/Bento.git"]
-# bento = { path = "../Bento" }
+# 离线应用（如 Mango）可关闭 `updater` 以裁剪 `ureq` + `rustls`：
+# bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.0", default-features = false, features = ["desktop", "mobile", "keymap", "tray", "autostart"] }
 ```
+
+下游工程可直接复用 `Summe-rsnow/Bento/.github/workflows/reusable-{ci,release-windows,release-android}.yml@v2.1.0` 标准化 CI 与 Windows / Android 单架构发版流水线。
 
 下游应用在 `src/ui/icons.rs` 中一行 `pub use bento::ui::icons::*;` 即可复用全部通用图标，仅需托管自身的 `assets/logo-mark.svg` 与 `assets/tray-icon.png`。
 

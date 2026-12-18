@@ -683,7 +683,7 @@ pub fn bind_desktop_keymap(
                 }
             }
             // Higher-priority scopes win for any duplicate keystroke.
-            candidates.sort_by(|a, b| b.0.cmp(&a.0));
+            candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
             let mut seen_strokes = HashSet::new();
             let mut active = Vec::new();
             for (_, id, norm, stroke, ime_safe) in candidates {

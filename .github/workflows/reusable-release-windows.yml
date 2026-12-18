@@ -1,0 +1,171 @@
+name: Reusable Windows Release
+
+on:
+  workflow_call:
+    inputs:
+      exe-name:
+        type: string
+        required: true
+      autostart-id:
+        type: string
+        required: true
+      autostart-name:
+        type: string
+        required: true
+      nsh-version:
+        type: string
+        default: v0.10.0
+      customize-innosetup:
+        type: boolean
+        default: true
+      min-windows:
+        type: string
+        default: "10.0.19041"
+      upload-release:
+        type: boolean
+        default: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Guard against local overrides
+        shell: pwsh
+        run: |
+          if (Select-String -Path Cargo.toml -Pattern '^\s*\[patch\.' -Quiet) {
+            throw "Uncommented [patch] block found in Cargo.toml"
+          }
+          if (Select-String -Path Cargo.toml -Pattern '^[ \t]*(bento|mochi)\s*=\s*\{[^}]*\bpath\s*=' -Quiet) {
+            throw "Uncommented local path dependency for bento/mochi found in Cargo.toml"
+          }
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+
+      - name: Install nsh
+        shell: pwsh
+        env:
+          NSH_VERSION: ${{ inputs.nsh-version }}
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$env:LOCALAPPDATA\nsh\bin\nsh.exe" --version
+
+      - name: Install Inno Setup 6
+        if: inputs.customize-innosetup
+        shell: pwsh
+        run: choco install innosetup -y
+
+      - name: Package Windows bundle and installer
+        shell: pwsh
+        run: nsh package --target windows
+
+      - name: Customize Windows installer (admin, dir page, lzma2/ultra64, MinVersion, autostart cleanup)
+        if: inputs.customize-innosetup
+        shell: pwsh
+        env:
+          EXE_NAME: ${{ inputs.exe-name }}
+          AUTOSTART_ID: ${{ inputs.autostart-id }}
+          AUTOSTART_NAME: ${{ inputs.autostart-name }}
+          MIN_WINDOWS: ${{ inputs.min-windows }}
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1)
+          if (-not $iscc) {
+            $iscc = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            throw "Inno Setup 6 (ISCC.exe) not found; cannot rebuild setup installer"
+          }
+
+          $uninstallCode = @"
+          procedure NshDeleteRunValueIfMatches(const ValueName, Exe: String);
+          var
+            Command: String;
+          begin
+            if not RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', ValueName, Command) then
+              Exit;
+            if (CompareText(NshProgram(Command), Exe) = 0)
+              or (CompareText(NshProgram(NshExpand(Command)), Exe) = 0) then
+              RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', ValueName);
+          end;
+
+          procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+          var
+            Exe: String;
+          begin
+            if CurUninstallStep <> usUninstall then
+              Exit;
+            Exe := ExpandConstant('{app}') + '\$env:EXE_NAME';
+            NshDeleteRunValueIfMatches('$env:AUTOSTART_ID', Exe);
+            NshDeleteRunValueIfMatches('$env:AUTOSTART_NAME', Exe);
+          end;
+          "@
+
+          $issFiles = @(Get-ChildItem ".nsh/out/*.iss")
+          if ($issFiles.Count -eq 0) {
+            throw "No .iss files found under .nsh/out/"
+          }
+
+          $issFiles | ForEach-Object {
+            $issContent = Get-Content $_.FullName -Raw
+            if ($issContent -match '(?m)^PrivilegesRequired=.*\r?$') {
+              $issContent = $issContent -replace '(?m)^PrivilegesRequired=.*\r?$', "PrivilegesRequired=admin"
+            }
+            if ($issContent -match '(?m)^DisableDirPage=.*\r?$') {
+              $issContent = $issContent -replace '(?m)^DisableDirPage=.*\r?$', "DisableDirPage=no"
+            }
+            if ($issContent -match '(?m)^Compression=.*\r?$') {
+              $issContent = $issContent -replace '(?m)^Compression=.*\r?$', "Compression=lzma2/ultra64"
+            } else {
+              $issContent = $issContent -replace '(?m)^\[Setup\]\r?$', "[Setup]`r`nCompression=lzma2/ultra64"
+            }
+            if ($issContent -match '(?m)^SolidCompression=.*\r?$') {
+              $issContent = $issContent -replace '(?m)^SolidCompression=.*\r?$', "SolidCompression=yes"
+            } else {
+              $issContent = $issContent -replace '(?m)^\[Setup\]\r?$', "[Setup]`r`nSolidCompression=yes"
+            }
+            if ($issContent -match '(?m)^MinVersion=.*\r?$') {
+              $issContent = $issContent -replace '(?m)^MinVersion=.*\r?$', "MinVersion=$env:MIN_WINDOWS"
+            } else {
+              $issContent = $issContent -replace '(?m)^\[Setup\]\r?$', "[Setup]`r`nMinVersion=$env:MIN_WINDOWS"
+            }
+
+            $uninstallPattern = '(?ms)^procedure CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\);.*?^end;\s*$'
+            if ($issContent -match $uninstallPattern) {
+              $issContent = [regex]::Replace($issContent, $uninstallPattern, $uninstallCode)
+            }
+            Set-Content -Path $_.FullName -Value $issContent -Encoding UTF8
+
+            & $iscc "/O.nsh/out" $_.FullName
+            if ($LASTEXITCODE -ne 0) {
+              throw "ISCC.exe failed for $($_.FullName) with exit code $LASTEXITCODE"
+            }
+          }
+
+      - name: Summarize Windows artifact sizes
+        shell: pwsh
+        run: |
+          "### Windows Release Artifacts" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          "| File | Size (MB) | Size (Bytes) |" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          "|---|---|---|" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          Get-ChildItem ".nsh/out/*" -Include *.exe, *.zip | ForEach-Object {
+            $mb = [math]::Round($_.Length / 1MB, 2)
+            "| $($_.Name) | $mb MB | $($_.Length) |" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          }
+
+      - name: Upload Release Assets
+        if: inputs.upload-release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            .nsh/out/*.exe
+            .nsh/out/*.zip
+          generate_release_notes: true

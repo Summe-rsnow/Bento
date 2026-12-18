@@ -1,7 +1,7 @@
-# Bento 2.0 Design System & Motion Specification
+# Bento 2.1 Design System & Motion Specification
 
-> Scope: Shared UI component library, semantic token layer, adaptive Desktop/Mobile shell, Desktop Keymap foundation, and 3-Flow Component Gallery (`Bento/`).
-> Baseline: NSH `0.9.0` · Bento `v2.0.0` · Status: **M5 Release `v2.0.0` (M3 Full A–K Component Polish, Desktop Keymap Foundation & Expanded Gallery Complete)**
+> Scope: Shared UI component library, semantic token layer, adaptive Desktop/Mobile shell, persistent `AppSettingsStore`, Desktop Keymap & Shortcut Recorder, Motion 2.1 physical springs, and 3-Flow Component Gallery (`Bento/`).
+> Baseline: NSH `0.10.0` · Bento `v2.1.0` · Status: **NSH 0.10.0 Platform Upgrade (`v2.1.0` — Motion 2.1, Material You Accent, Native Bottom Sheets, Shortcut Recorder & Reusable Workflows Complete)**
 
 ---
 
@@ -234,11 +234,13 @@ Per `BENTO_2_MOTION_PLAN.md` §05, Bento M2 introduces a standalone gallery bina
 | **Flow 2: 设置与确认** | 强调色样 + 开关 + 单选组 + 输入校验 + 快捷键录入 + 危险确认弹窗 | `G01`, `G02`, `G03`, `B01`, `B04`, `B05`, `B06`, `C01/C02`, `I07`, `I08` | 色样选框：`S` 选中环(`180ms`)、主题换色即时(`I`) -> 瞬间；开关：`S` 滑块移动(`180ms`) -> 瞬间；校验错误：`G` 提示显隐(`150ms`) -> 瞬间；快捷键冲突：`G` 状态徽标切换 -> 瞬间；确认弹窗：遮罩淡化 + `O` 卡片入场(`200ms/140ms`)，Esc/取消后焦点精确归还触发按钮 -> 瞬间 |
 | **Flow 3: 阅读与移动** | 移动端顶栏 + 封面网格 + 详情跳转 + 悬浮底栏 + 章节 `action_sheet` + 阅读 HUD | `K01-MOB`, `E02`, `H01`, `B07`, `I05`, `I06`, `N`/`X` | 顶/底栏/HUD 显隐：悬浮底栏 `translate_y`(`200ms`) -> 减弱保持静止仅显隐；网格→详情：`N` 导航淡入+微位移(`260ms`) / 若后端支持稳定源目标则启用 `X`(`300ms`) -> 瞬间；`action_sheet`：`O` 底部升起+遮罩淡入(`200ms/140ms`) -> 瞬间；加载骨架：`B` 平静脉冲 -> 减弱静态 `muted` |
 
-### 6.3 Verified NSH 0.9.0 API Constraints & Frozen M2 Decisions
-- **Reactive `reduce_motion()`**: `nsh_core::prelude::reduce_motion()` is a reactive `Memo<bool>`. Always read `bento::motion::is_reduced_motion()` (`reduce_motion() || simulated_reduce_motion()`) inside reactive closures; mount-time snapshots were removed from `button`, `menu`, `surface`, `sheet`, `nav`, `input`, `progress`, `settings`, `mobile`, and `title_bar`.
-- **Reserved Keystrokes (`F11` Conflict)**: `nsh-core 0.9.0` reserves `F11` on Windows/Linux/Android (`on_key`/`key_label` panic on reserved keys). Bento presets stay `["alt+space", "ctrl+shift+space", "ctrl+alt+f"]`, and downstream desktop fullscreen keymaps must use a non-reserved shortcut (e.g. `Alt+Enter` or `Ctrl+Shift+F`).
-- **Typography & Features**: `Styled::tabular_nums()` is enabled on numeric badges/counters (`status_badge`, `sidebar_nav_item`, `bottom_nav_item`, table size columns). Note DirectWrite `Input` does not apply OpenType features (`supports_input_font_features() == false`); `font_smoothing` and `GlassEffect::interactive()` are macOS-only; backdrop blur remains off by default.
-- **Transitions & Shared Elements**: `O` popups use `starting_style`/`ending_style` with reactive exit duration; `L` uses `trigger_layout_animation(MotionToken::Layout)`; `X` uses `View::shared_element` + `shared_transition(shared_element_transition())` (collapsing to `None` under `is_reduced_motion()`); `B` uses `progress_bar_indeterminate` (`Progress::indeterminate(true)`) or `animate_spin()` gated by `!is_reduced_motion()`.
+### 6.3 Verified NSH 0.10.0 API Constraints & Bento 2.1 Additions
+- **Reactive `reduce_motion()` & 3-State `MotionPreference`**: `nsh_core::prelude::reduce_motion()` is a reactive `Memo<bool>`. Always read `bento::motion::is_reduced_motion()` (`MotionPreference::{System, Full, Reduced}`) inside reactive closures. Under `Reduced` (or OS reduced motion), `effective_glass()` disables `glass_effect()`, `press_spring()` / `selection_spring()` / `sheet_spring()` / `drag_release_spring_with_velocity()` collapse, and transitions become instantaneous (`0ms`).
+- **Reserved Keystrokes (`F11` Conflict)**: `nsh-core` reserves `F11` on Windows/Linux/Android (`on_key`/`key_label` panic on reserved keys). Bento presets stay `["alt+space", "ctrl+shift+space", "ctrl+alt+f"]`, and downstream desktop fullscreen keymaps must use a non-reserved shortcut (e.g. `Alt+Enter` or `Ctrl+Shift+F`). `shortcut_recorder_button` + `keymap_settings_card` reject reserved keys with localized feedback and inline conflict resolution.
+- **Platform Capabilities (`NSH 0.10.0`)**:
+  - **Material You / System Accent & Font Scale**: `try_system_accent_color()`, `"system"` accent chip, `build_tokens_from_adaptive()`, and `apply_font_scale(Option<f32>)`.
+  - **Native Sheets, Menus & Navigation**: `bottom_sheet` / `adaptive_popover_or_sheet` (`nsh_base::sheet()` with continuous scrim interpolation and predictive back), `.close_on_press_outside(true)` on menus/popovers, `horizontal_fading_scroll` (`fadingEdgeLength`), `page_scroll_body*` (`ISSUE-011`), `bind_aux_navigation` (`on_aux_click`), and `sliding_tab_strip` (`selection_spring`).
+  - **Shared App Infrastructure**: `AppSettingsStore`, `desktop_app_bootstrap`, `CardGridSpec` (`ISSUE-003`), `about_panel_with_tagline` (`ISSUE-012`), `define_locale_bundle!`, and Cargo feature splits (`default = ["desktop", "mobile", "updater", "keymap", "tray", "autostart"]`).
 
 ### 6.4 M2 & M3 Exit Criteria
 1. `Bento/DESIGN.md` complete with 6-theme semantic mapping, verified 0.9.0 constraints, 3-Flow Motion Inventory, and full M3 A–K + Keymap Component Ledger. (`Done`)

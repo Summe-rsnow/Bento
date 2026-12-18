@@ -664,9 +664,11 @@ mod tests {
         use nsh_core::{ApproxTextEngine, Core};
 
         let mut core = Core::new(ApproxTextEngine, size(px(800.0), px(600.0)));
-        let mut env = Environment::default();
-        env.accent_color = Some(AdaptiveColor::from(Hsla::parse_hex("#ff00aa").unwrap()));
-        core.set_environment(env.clone());
+        let mut env = Environment {
+            accent_color: Some(AdaptiveColor::from(Hsla::parse_hex("#ff00aa").unwrap())),
+            ..Default::default()
+        };
+        core.set_environment(env);
 
         #[component]
         fn AccentProbe() -> impl IntoElement {

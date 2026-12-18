@@ -371,9 +371,11 @@ mod tests {
     #[test]
     fn simulated_reduce_motion_collapses_durations_scales_and_transitions_in_core() {
         let mut core = Core::new(ApproxTextEngine, size(px(800.0), px(600.0)));
-        let mut env = Environment::default();
-        env.reduce_motion = false;
-        core.set_environment(env.clone());
+        let mut env = Environment {
+            reduce_motion: false,
+            ..Default::default()
+        };
+        core.set_environment(env);
 
         #[component]
         fn Probe() -> impl IntoElement {
@@ -485,9 +487,11 @@ mod tests {
         assert_eq!(MotionPreference::Reduced.as_key(), "reduced");
 
         let mut core = Core::new(ApproxTextEngine, size(px(400.0), px(300.0)));
-        let mut env = Environment::default();
-        env.reduce_motion = false;
-        core.set_environment(env.clone());
+        let mut env = Environment {
+            reduce_motion: false,
+            ..Default::default()
+        };
+        core.set_environment(env);
 
         #[component]
         fn PrefProbe() -> impl IntoElement {

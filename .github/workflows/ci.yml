@@ -16,10 +16,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Reject local Cargo patches or path overrides
+      - name: Guard against local overrides and style regressions
         shell: bash
         run: |
           if grep -En '^[[:space:]]*\[patch\.' Cargo.toml; then
@@ -30,9 +32,25 @@ jobs:
             echo 'Remove local bento/mochi path overrides before publishing.' >&2
             exit 1
           fi
+          if grep -rnE 'rgb\(0x' src/; then
+            echo 'Raw rgb(0x...) literal found in src/.' >&2
+            exit 1
+          fi
+          if grep -rnF '#[allow(unused_imports)]' src/; then
+            echo '#[allow(unused_imports)] found in src/.' >&2
+            exit 1
+          fi
 
-      - name: Check all targets
-        run: cargo check --all-targets
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
-      - name: Run unit tests (icons, locales, shell & UI helpers)
+      - name: Check Clippy lints
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Check all targets and minimal updater-free feature set
+        run: |
+          cargo check --all-targets
+          cargo check --lib --no-default-features --features "desktop,mobile,keymap,tray,autostart"
+
+      - name: Run unit & integration tests
         run: cargo test

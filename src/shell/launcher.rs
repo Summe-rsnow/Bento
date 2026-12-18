@@ -74,7 +74,7 @@ pub fn open_directory(path: &Path) -> std::io::Result<()> {
     validate_local_file_path(path)?;
     let abs = normalize_absolute_path(path)?;
     if try_os().is_some() {
-        let _ = open_path(abs);
+        drop(open_path(abs));
         return Ok(());
     }
     #[cfg(target_os = "windows")]
@@ -92,7 +92,7 @@ pub fn open_local_file(path: &Path) -> std::io::Result<()> {
     validate_local_file_path(path)?;
     let abs = normalize_absolute_path(path)?;
     if try_os().is_some() {
-        let _ = open_path(abs);
+        drop(open_path(abs));
         return Ok(());
     }
     #[cfg(target_os = "windows")]
@@ -127,11 +127,11 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     let abs = normalize_absolute_path(path)?;
     if try_os().is_some() {
         if abs.exists() && abs.file_name().is_some() {
-            let _ = reveal_path(abs);
+            drop(reveal_path(abs));
             return Ok(());
         }
         if let Some(dir) = existing_fallback_dir(&abs) {
-            let _ = open_path(dir.to_path_buf());
+            drop(open_path(dir.to_path_buf()));
             return Ok(());
         }
         return Err(std::io::Error::new(

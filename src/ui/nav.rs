@@ -347,7 +347,6 @@ pub fn sliding_tab_strip<K: Clone + PartialEq + 'static>(
     {
         let item_layouts = Rc::clone(&item_layouts);
         let keys = keys.clone();
-        let pill_x = pill_x.clone();
         effect(move || {
             let cur = active();
             let Some(idx) = keys.iter().position(|k| k == &cur) else {
@@ -401,7 +400,7 @@ pub fn sliding_tab_strip<K: Clone + PartialEq + 'static>(
         let key_press = item.key.clone();
         let key_text = item.key.clone();
         let layouts_ref = Rc::clone(&item_layouts);
-        let px_ref = pill_x.clone();
+        let px_ref = pill_x;
         row = row.child(
             button()
                 .on_press(move || on_select(key_press.clone()))

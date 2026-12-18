@@ -74,12 +74,13 @@ fn make_window_state(
 }
 
 fn desktop_env(state: Option<WindowState>) -> Environment {
-    let mut env = Environment::default();
-    env.os = Os::Windows;
-    env.idiom = Idiom::Desktop;
-    env.window = size(px(960.0), px(640.0));
-    env.window_state = state;
-    env
+    Environment {
+        os: Os::Windows,
+        idiom: Idiom::Desktop,
+        window: size(px(960.0), px(640.0)),
+        window_state: state,
+        ..Default::default()
+    }
 }
 
 fn setup_core(storage: Arc<MemoryStorage>, env: Environment) -> Core<ApproxTextEngine> {
@@ -439,9 +440,10 @@ fn send_shortcut_trigger(core: &mut Core<ApproxTextEngine>, id: u32) -> MountBat
 
 #[test]
 fn bind_global_hotkey_validates_registers_handles_stale_generations_and_triggers() {
+    type HotkeyOutputs = (Rc<RefCell<Vec<HotkeyStatus>>>, Rc<RefCell<usize>>);
     thread_local! {
         static QUEUE: RefCell<VecDeque<HotkeyBinding>> = const { RefCell::new(VecDeque::new()) };
-        static OUTPUTS: RefCell<Option<(Rc<RefCell<Vec<HotkeyStatus>>>, Rc<RefCell<usize>>)>> = const { RefCell::new(None) };
+        static OUTPUTS: RefCell<Option<HotkeyOutputs>> = const { RefCell::new(None) };
     }
 
     QUEUE.with(|q| {
@@ -1689,7 +1691,7 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
                     move |next| tags.set(next),
                 ))
                 .child(hotkey_editor(
-                    || HotkeyBinding::default(),
+                    HotkeyBinding::default,
                     || HotkeyStatus::Disabled,
                     |_| {},
                 ))
@@ -2727,15 +2729,17 @@ fn floating_dock_translates_on_hide_when_reduce_motion_is_false() {
 
 #[test]
 fn mobile_shell_primitives_apply_android_safe_area_and_scroll_clearance() {
-    let mut env = Environment::default();
-    env.os = Os::Android;
-    env.idiom = Idiom::Phone;
-    env.window = size(px(390.0), px(844.0));
-    env.safe_area = Edges {
-        top: px(48.0),
-        right: px(8.0),
-        bottom: px(24.0),
-        left: px(32.0),
+    let env = Environment {
+        os: Os::Android,
+        idiom: Idiom::Phone,
+        window: size(px(390.0), px(844.0)),
+        safe_area: Edges {
+            top: px(48.0),
+            right: px(8.0),
+            bottom: px(24.0),
+            left: px(32.0),
+        },
+        ..Default::default()
     };
     let mut core = setup_core(MemoryStorage::new(), env);
 
@@ -2816,7 +2820,7 @@ fn keymap_recorder_page_scroll_about_panel_and_sliding_tabs_render_and_interact(
                         move || motion_pref.get(),
                         move |p| motion_pref.set(p),
                     ))
-                    .child(keymap_settings_card(keymap.clone(), move || {
+                    .child(keymap_settings_card(keymap, move || {
                         change_count.update(|n| *n += 1);
                     }))
                     .child(about_panel_with_tagline(

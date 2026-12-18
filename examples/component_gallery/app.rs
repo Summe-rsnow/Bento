@@ -470,9 +470,9 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
             .cloned()
             .collect();
         if state.sort_desc.get() {
-            out.sort_by(|a, b| b.size_kb.cmp(&a.size_kb));
+            out.sort_by_key(|a| std::cmp::Reverse(a.size_kb));
         } else {
-            out.sort_by(|a, b| a.id.cmp(&b.id));
+            out.sort_by_key(|a| a.id);
         }
         out
     };
@@ -861,9 +861,9 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
 
 fn settings_flow(state: GalleryState) -> impl IntoElement {
     let confirm_trigger_ref = element_ref();
-    let confirm_trigger_for_bind = confirm_trigger_ref.clone();
-    let confirm_trigger_for_cancel = confirm_trigger_ref.clone();
-    let confirm_trigger_for_ok = confirm_trigger_ref.clone();
+    let confirm_trigger_for_bind = confirm_trigger_ref;
+    let confirm_trigger_for_cancel = confirm_trigger_ref;
+    let confirm_trigger_for_ok = confirm_trigger_ref;
 
     let name_valid = move || {
         let trimmed = state.endpoint_name.get().trim().to_owned();
@@ -1211,8 +1211,8 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
         .child(when(
             move || state.confirm_open.get(),
             move || {
-                let trigger_cancel = confirm_trigger_for_cancel.clone();
-                let trigger_ok = confirm_trigger_for_ok.clone();
+                let trigger_cancel = confirm_trigger_for_cancel;
+                let trigger_ok = confirm_trigger_for_ok;
                 confirm_dialog(
                     420.0,
                     true,
@@ -1316,7 +1316,7 @@ fn reader_mobile_flow(state: GalleryState) -> impl IntoElement {
                                         .items_center()
                                         .justify_center()
                                         .shared_element(shared_key)
-                                        .shared_transition(move || shared_element_transition())
+                                        .shared_transition(shared_element_transition)
                                         .child(svg_icon_by_name("book-open", 24.0, move || {
                                             theme().primary
                                         }));
