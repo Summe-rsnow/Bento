@@ -68,13 +68,13 @@
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.2" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.4" }
 
 # 离线应用（如 Mango）可关闭 `updater` 以裁剪 `ureq` + `rustls`：
-# bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.2", default-features = false, features = ["desktop", "mobile", "keymap", "tray", "autostart"] }
+# bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.4", default-features = false, features = ["desktop", "mobile", "keymap", "tray", "autostart"] }
 ```
 
-下游工程可直接复用 `Summe-rsnow/Bento/.github/workflows/reusable-{ci,release-windows,release-android}.yml@v2.1.0` 标准化 CI 与 Windows / Android 单架构发版流水线。
+下游工程可直接复用 `Summe-rsnow/Bento/.github/workflows/reusable-{ci,release-windows,release-android}.yml@v2.1.4` 标准化 CI 与 Windows / Android 单架构发版流水线。
 
 下游应用在 `src/ui/icons.rs` 中一行 `pub use bento::ui::icons::*;` 即可复用全部通用图标，仅需托管自身的 `assets/logo-mark.svg` 与 `assets/tray-icon.png`。
 
