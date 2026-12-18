@@ -1,0 +1,363 @@
+//! Reusable desktop shortcut keycap recorder & settings card (`ISSUE-004`).
+
+use std::rc::Rc;
+
+use nsh_base::{button as base_button, theme};
+use nsh_core::prelude::*;
+
+use crate::hotkey::current_os;
+use crate::i18n::{self, BentoLocale, CopyKey, bento_locale};
+use crate::keymap::{DesktopKeymap, KeymapRebindError, shortcut_from_key_event};
+use crate::motion::{MotionToken, effective_duration_for};
+
+use super::button::{ButtonKind, IconKind, action_sm, icon_action_with_tip};
+use super::hotkey::{hotkey_badge, hotkey_keycaps};
+use super::icons;
+use super::surface::{card, divider};
+use super::{RadiusTier, ValueTone, focus_ring, radius_tier};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RecorderFeedback {
+    None,
+    Invalid(String),
+    Conflict {
+        action_id: String,
+        existing_title_zh: String,
+        existing_title_en: String,
+        normalized_shortcut: String,
+    },
+}
+
+/// Interactive key-capture recorder button for a single action in [`DesktopKeymap`].
+///
+/// Clicking enters recording mode (`keymap.set_recording(true)`), captures the next
+/// key combination via `on_key_down`, supports `Escape` to cancel, `Backspace`/`Delete`
+/// to unbind, and exposes an inline conflict-replace or clear action (`ISSUE-004`).
+pub fn shortcut_recorder_button(
+    keymap: DesktopKeymap,
+    action_id: impl Into<String>,
+    on_persisted_change: impl Fn() + Clone + 'static,
+) -> impl IntoElement {
+    let action_id = Rc::<str>::from(action_id.into());
+    let recording = signal(false);
+    let feedback = signal(RecorderFeedback::None);
+
+    let aid_active = Rc::clone(&action_id);
+    let aid_label = Rc::clone(&action_id);
+    let aid_press = Rc::clone(&action_id);
+    let aid_key = Rc::clone(&action_id);
+    let aid_clear = Rc::clone(&action_id);
+    let aid_clear_vis = Rc::clone(&action_id);
+    let aid_reset = Rc::clone(&action_id);
+    let aid_reset_vis = Rc::clone(&action_id);
+    let aid_replace = Rc::clone(&action_id);
+
+    let on_change_key = on_persisted_change.clone();
+    let on_change_clear = on_persisted_change.clone();
+    let on_change_reset = on_persisted_change.clone();
+    let on_change_replace = on_persisted_change;
+
+    let toggle_record = move || {
+        let next = !recording.get_untracked();
+        recording.set(next);
+        keymap.set_recording(next);
+        if next {
+            feedback.set(RecorderFeedback::None);
+        }
+        let _ = &aid_press;
+    };
+
+    let capture_pill = base_button()
+        .on_press(toggle_record)
+        .selected(move || recording.get())
+        .accessibility_label(move || {
+            let loc = bento_locale();
+            let cur = keymap
+                .display_label(&aid_label)
+                .unwrap_or_else(|| i18n::tr(loc, CopyKey::KeymapUnbound).to_owned());
+            Some(SharedString::from(cur))
+        })
+        .min_h(px(28.0))
+        .px_2p5()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap_1p5()
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .border_1()
+        .border_color(move || {
+            if recording.get() {
+                theme().ring
+            } else {
+                theme().border
+            }
+        })
+        .bg(move || {
+            if recording.get() {
+                theme().accent
+            } else {
+                theme().background
+            }
+        })
+        .hover(|s| s.bg(move || theme().muted))
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .focus_visible(focus_ring)
+        .child(dynamic(move || {
+            let loc = bento_locale();
+            if recording.get() {
+                return text(i18n::tr(loc, CopyKey::KeymapPressKeys))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(move || theme().primary)
+                    .into_element();
+            }
+            match keymap.display_label(&aid_active) {
+                Some(label) => hotkey_keycaps(label).into_element(),
+                None => hotkey_badge(i18n::tr(loc, CopyKey::KeymapUnbound)).into_element(),
+            }
+        }));
+
+    let capture_host = view()
+        .on_key_down(move |ev: &KeyEvent| {
+            if !recording.get_untracked() {
+                return;
+            }
+            if ev.key == "Escape" {
+                recording.set(false);
+                keymap.set_recording(false);
+                feedback.set(RecorderFeedback::None);
+                return;
+            }
+            if (ev.key == "Backspace" || ev.key == "Delete")
+                && !ev.modifiers.ctrl
+                && !ev.modifiers.alt
+                && !ev.modifiers.cmd
+                && !ev.modifiers.shift
+            {
+                let _ = keymap.unbind(&aid_key);
+                recording.set(false);
+                keymap.set_recording(false);
+                feedback.set(RecorderFeedback::None);
+                on_change_key();
+                return;
+            }
+            let os = current_os();
+            let Some(raw) = shortcut_from_key_event(ev, os) else {
+                return;
+            };
+            match keymap.rebind(&aid_key, &raw) {
+                Ok(()) => {
+                    recording.set(false);
+                    keymap.set_recording(false);
+                    feedback.set(RecorderFeedback::None);
+                    on_change_key();
+                }
+                Err(KeymapRebindError::Conflict {
+                    action_id,
+                    existing_title_zh,
+                    existing_title_en,
+                    normalized_shortcut,
+                    ..
+                }) => {
+                    recording.set(false);
+                    keymap.set_recording(false);
+                    feedback.set(RecorderFeedback::Conflict {
+                        action_id,
+                        existing_title_zh,
+                        existing_title_en,
+                        normalized_shortcut,
+                    });
+                }
+                Err(KeymapRebindError::Validation(err)) => {
+                    feedback.set(RecorderFeedback::Invalid(err.to_string()));
+                }
+                Err(KeymapRebindError::UnknownAction(id)) => {
+                    feedback.set(RecorderFeedback::Invalid(id));
+                }
+            }
+        })
+        .child(capture_pill);
+
+    let has_binding = move || keymap.read(|reg| reg.effective_shortcut(&aid_clear_vis).is_some());
+    let is_modified = move || {
+        keymap.read(|reg| {
+            let cur = reg.effective_shortcut(&aid_reset_vis);
+            let def = reg
+                .action(&aid_reset_vis)
+                .and_then(|a| a.default_shortcut.as_deref());
+            cur != def
+        })
+    };
+
+    view()
+        .gap_1p5()
+        .items_end()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(capture_host)
+                .child(when(has_binding, move || {
+                    let aid = Rc::clone(&aid_clear);
+                    let cb = on_change_clear.clone();
+                    icon_action_with_tip(
+                        IconKind::Subtle,
+                        icons::CLOSE,
+                        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapUnbind)),
+                        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapUnbind)),
+                        || false,
+                        move || {
+                            let _ = keymap.unbind(&aid);
+                            recording.set(false);
+                            keymap.set_recording(false);
+                            feedback.set(RecorderFeedback::None);
+                            cb();
+                        },
+                    )
+                }))
+                .child(when(is_modified, move || {
+                    let aid = Rc::clone(&aid_reset);
+                    let cb = on_change_reset.clone();
+                    icon_action_with_tip(
+                        IconKind::Subtle,
+                        icons::ROTATE_CW,
+                        move || {
+                            SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapResetOne))
+                        },
+                        move || {
+                            SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapResetOne))
+                        },
+                        || false,
+                        move || {
+                            let _ = keymap.reset_action(&aid);
+                            recording.set(false);
+                            keymap.set_recording(false);
+                            feedback.set(RecorderFeedback::None);
+                            cb();
+                        },
+                    )
+                })),
+        )
+        .child(dynamic(move || {
+            let loc = bento_locale();
+            match feedback.get() {
+                RecorderFeedback::None => view().into_element(),
+                RecorderFeedback::Invalid(err) => text(err)
+                    .text_xs()
+                    .text_color(move || ValueTone::Bad.color())
+                    .into_element(),
+                RecorderFeedback::Conflict {
+                    existing_title_zh,
+                    existing_title_en,
+                    normalized_shortcut,
+                    ..
+                } => {
+                    let title = match loc {
+                        BentoLocale::ZhCn => existing_title_zh,
+                        BentoLocale::EnUs => existing_title_en,
+                    };
+                    let aid = Rc::clone(&aid_replace);
+                    let cb = on_change_replace.clone();
+                    let norm = normalized_shortcut.clone();
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            text(i18n::keymap_conflict(loc, &title))
+                                .text_xs()
+                                .text_color(move || ValueTone::Warn.color()),
+                        )
+                        .child(action_sm(
+                            ButtonKind::Secondary,
+                            move || {
+                                SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapReplace))
+                            },
+                            move || {
+                                let _ = keymap.rebind_replacing_conflicts(&aid, &norm);
+                                feedback.set(RecorderFeedback::None);
+                                cb();
+                            },
+                        ))
+                        .into_element()
+                }
+            }
+        }))
+}
+
+/// Complete settings card listing all registered [`DesktopKeymap`] actions with
+/// live key-recording buttons, unbind, single reset, and "Reset All" (`ISSUE-004`).
+pub fn keymap_settings_card(
+    keymap: DesktopKeymap,
+    on_persisted_change: impl Fn() + Clone + 'static,
+) -> impl IntoElement {
+    let actions = keymap.read(|reg| reg.actions().to_vec());
+    let on_reset_all = on_persisted_change.clone();
+
+    let mut rows = view().w_full().gap_2();
+    for (idx, action) in actions.into_iter().enumerate() {
+        if idx > 0 {
+            rows = rows.child(divider());
+        }
+        let title_zh = action.title_zh;
+        let title_en = action.title_en;
+        let aid = action.id;
+        rows = rows.child(
+            view()
+                .w_full()
+                .py_1()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
+                    text(move || match bento_locale() {
+                        BentoLocale::ZhCn => title_zh.clone(),
+                        BentoLocale::EnUs => title_en.clone(),
+                    })
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(move || theme().foreground),
+                )
+                .child(shortcut_recorder_button(
+                    keymap,
+                    aid,
+                    on_persisted_change.clone(),
+                )),
+        );
+    }
+
+    card()
+        .w_full()
+        .gap_3()
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    text(move || {
+                        SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapTitle))
+                    })
+                    .role(AccessibilityRole::Header)
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || theme().foreground),
+                )
+                .child(action_sm(
+                    ButtonKind::Ghost,
+                    move || SharedString::from(i18n::tr(bento_locale(), CopyKey::KeymapResetAll)),
+                    move || {
+                        keymap.reset_all();
+                        keymap.set_recording(false);
+                        on_reset_all();
+                    },
+                )),
+        )
+        .child(rows)
+}

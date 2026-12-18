@@ -57,6 +57,7 @@
   "HotkeyRegistered": "Active ({label})",
   "HotkeyConflict": "Conflict ({label})",
   "HotkeyConflictHint": "{label} is already in use by another app. Choose another shortcut.",
+  "KeymapConflict": "Conflicts with \"{target}\"",
   "AboutUpToDate": "Up to date (v{latest})",
   "AboutAvailableWithDate": "Update available: v{version} (published {date})",
   "AboutAvailable": "Update available: v{version}",
@@ -73,5 +74,12 @@
   "AccentInvalidHex": "Please enter a valid 6-digit hex color (e.g. #16803c)",
   "CloseBehaviorAskDesc": "Prompt each time to choose between minimizing to tray or exiting",
   "CloseBehaviorTrayDesc": "Hide the window to the system tray and restore anytime",
-  "CloseBehaviorExitDesc": "Exit the application and close its system tray icon"
+  "CloseBehaviorExitDesc": "Exit the application and close its system tray icon",
+  "KeymapTitle": "Desktop Shortcuts",
+  "KeymapPressKeys": "Press keys, Esc to cancel",
+  "KeymapUnbound": "Unbound",
+  "KeymapUnbind": "Clear shortcut",
+  "KeymapResetOne": "Reset",
+  "KeymapResetAll": "Reset all",
+  "KeymapReplace": "Replace"
 }

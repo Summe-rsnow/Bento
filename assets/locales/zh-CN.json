@@ -57,6 +57,7 @@
   "HotkeyRegistered": "已启用 ({label})",
   "HotkeyConflict": "热键冲突 ({label})",
   "HotkeyConflictHint": "{label} 已被其他程序占用，请更换快捷键",
+  "KeymapConflict": "与「{target}」冲突",
   "AboutUpToDate": "当前已是最新版本（v{latest}）",
   "AboutAvailableWithDate": "发现新版本 v{version}（发布于 {date}）",
   "AboutAvailable": "发现新版本 v{version}",
@@ -73,5 +74,12 @@
   "AccentInvalidHex": "请输入有效的 6 位 Hex 颜色（如 #16803c）",
   "CloseBehaviorAskDesc": "关闭窗口时弹出确认框，选择最小化到托盘或退出",
   "CloseBehaviorTrayDesc": "隐藏主窗口并驻留系统托盘，可随时从托盘恢复",
-  "CloseBehaviorExitDesc": "直接退出应用主窗口与系统托盘"
+  "CloseBehaviorExitDesc": "直接退出应用主窗口与系统托盘",
+  "KeymapTitle": "桌面快捷键",
+  "KeymapPressKeys": "请按下快捷键，Esc 取消",
+  "KeymapUnbound": "未设置",
+  "KeymapUnbind": "清除快捷键",
+  "KeymapResetOne": "恢复默认",
+  "KeymapResetAll": "全部恢复默认",
+  "KeymapReplace": "替换"
 }

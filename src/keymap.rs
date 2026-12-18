@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
-use nsh_core::keymap::{apple_keys, Keystroke, OverFocused, When};
+use nsh_core::keymap::{Keystroke, OverFocused, When, apple_keys};
 use nsh_core::platform::Os;
 use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -135,8 +135,14 @@ pub fn standard_desktop_actions() -> Vec<KeymapAction> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShortcutValidationError {
     Empty,
-    InvalidSyntax { shortcut: String, reason: String },
-    Reserved { shortcut: String, reason: &'static str },
+    InvalidSyntax {
+        shortcut: String,
+        reason: String,
+    },
+    Reserved {
+        shortcut: String,
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for ShortcutValidationError {
@@ -185,6 +191,135 @@ pub fn validate_desktop_shortcut(
 pub fn format_shortcut_label(raw: &str, os: Os) -> Option<String> {
     let (_, stroke) = validate_desktop_shortcut(raw, os).ok()?;
     Some(stroke.label(os, apple_keys(os, false)))
+}
+
+/// Converts a live [`KeyEvent`] into a normalized Bento shortcut string (e.g. `"mod+f"`,
+/// `"alt+enter"`), ignoring standalone modifier presses, auto-repeats, and active IME
+/// composition (`ISSUE-004`).
+pub fn shortcut_from_key_event(ev: &KeyEvent, os: Os) -> Option<String> {
+    if ev.repeat || ev.is_composing || ev.modifiers.alt_graph {
+        return None;
+    }
+    let key_token = normalize_key_token(ev.key.as_str(), ev.code.as_str())?;
+    let mut parts: Vec<&'static str> = Vec::with_capacity(5);
+    let primary_mod = if os == Os::MacOs {
+        ev.modifiers.cmd
+    } else {
+        ev.modifiers.ctrl
+    };
+    if primary_mod {
+        parts.push("mod");
+    }
+    if os == Os::MacOs && ev.modifiers.ctrl {
+        parts.push("ctrl");
+    }
+    if ev.modifiers.alt {
+        parts.push("alt");
+    }
+    if ev.modifiers.shift {
+        parts.push("shift");
+    }
+    if os != Os::MacOs && ev.modifiers.cmd {
+        parts.push("super");
+    }
+    // Require at least one non-shift modifier or a function/navigation key so plain typing
+    // isn't accidentally captured unless explicitly intended (function keys F1..F24 allowed bare).
+    let is_fn_key = key_token.starts_with('f') && key_token[1..].parse::<u8>().is_ok();
+    if parts.is_empty() && !is_fn_key {
+        return None;
+    }
+    if !parts.is_empty() && parts.iter().all(|p| *p == "shift") {
+        return None;
+    }
+    let joined = if parts.is_empty() {
+        key_token
+    } else {
+        format!("{}+{}", parts.join("+"), key_token)
+    };
+    Some(joined)
+}
+
+fn normalize_key_token(key: &str, code: &str) -> Option<String> {
+    let k = key.trim();
+    match k {
+        "" | "Unidentified" | "Control" | "Shift" | "Alt" | "Meta" | "Super" | "OS"
+        | "AltGraph" | "CapsLock" | "NumLock" | "ScrollLock" => return None,
+        _ => {}
+    }
+    let lower = k.to_ascii_lowercase();
+    let mapped = match lower.as_str() {
+        " " | "space" | "spacebar" => "space".to_owned(),
+        "enter" | "return" => "enter".to_owned(),
+        "escape" | "esc" => "escape".to_owned(),
+        "tab" => "tab".to_owned(),
+        "backspace" => "backspace".to_owned(),
+        "delete" | "del" => "delete".to_owned(),
+        "insert" => "insert".to_owned(),
+        "arrowup" | "up" => "up".to_owned(),
+        "arrowdown" | "down" => "down".to_owned(),
+        "arrowleft" | "left" => "left".to_owned(),
+        "arrowright" | "right" => "right".to_owned(),
+        "home" => "home".to_owned(),
+        "end" => "end".to_owned(),
+        "pageup" => "pageup".to_owned(),
+        "pagedown" => "pagedown".to_owned(),
+        _ if lower.starts_with('f')
+            && lower[1..]
+                .parse::<u8>()
+                .is_ok_and(|n| (1..=24).contains(&n)) =>
+        {
+            lower
+        }
+        _ => {
+            // If Shift modified a symbol/letter (e.g. "F" or "?" from Shift+/), check `code` first
+            // for physical key identity on US layout.
+            if let Some(from_code) = token_from_code(code) {
+                from_code
+            } else if k.chars().count() == 1 {
+                let ch = k.chars().next()?;
+                if ch.is_ascii_graphic() {
+                    ch.to_ascii_lowercase().to_string()
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            }
+        }
+    };
+    Some(mapped)
+}
+
+fn token_from_code(code: &str) -> Option<String> {
+    if let Some(letter) = code.strip_prefix("Key")
+        && letter.len() == 1
+        && letter.bytes().all(|b| b.is_ascii_alphabetic())
+    {
+        return Some(letter.to_ascii_lowercase());
+    }
+    if let Some(digit) = code.strip_prefix("Digit")
+        && digit.len() == 1
+        && digit.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Some(digit.to_owned());
+    }
+    Some(
+        match code {
+            "Comma" => ",",
+            "Period" => ".",
+            "Slash" => "/",
+            "Semicolon" => ";",
+            "Quote" => "'",
+            "BracketLeft" => "[",
+            "BracketRight" => "]",
+            "Backslash" => "\\",
+            "Minus" => "-",
+            "Equal" => "=",
+            "Backquote" => "`",
+            _ => return None,
+        }
+        .to_owned(),
+    )
 }
 
 /// Rebinding failure with structured conflict details.
@@ -650,7 +785,10 @@ mod tests {
             .unwrap();
         assert_eq!(displaced, vec![actions::APP_SETTINGS.to_owned()]);
         assert_eq!(reg.effective_shortcut(actions::APP_SETTINGS), None);
-        assert_eq!(reg.effective_shortcut(actions::SEARCH_FOCUS), Some("ctrl+,"));
+        assert_eq!(
+            reg.effective_shortcut(actions::SEARCH_FOCUS),
+            Some("ctrl+,")
+        );
 
         // Persist JSON and reload cleanly into a fresh registry.
         let json = reg.to_persisted().to_json_string().unwrap();
@@ -687,6 +825,39 @@ mod tests {
         assert_eq!(
             restored.effective_shortcut(actions::SEARCH_FOCUS),
             Some("mod+f")
+        );
+    }
+
+    #[test]
+    fn shortcut_from_key_event_normalizes_chords_and_ignores_bare_modifiers() {
+        let mut ev = KeyEvent::default();
+        ev.key = "Control".into();
+        ev.modifiers.ctrl = true;
+        assert_eq!(shortcut_from_key_event(&ev, Os::Windows), None);
+
+        ev.key = "F".into();
+        ev.code = "KeyF".into();
+        ev.modifiers.ctrl = true;
+        ev.modifiers.shift = true;
+        assert_eq!(
+            shortcut_from_key_event(&ev, Os::Windows).as_deref(),
+            Some("mod+shift+f")
+        );
+
+        let mut mac_ev = KeyEvent::default();
+        mac_ev.key = ",".into();
+        mac_ev.code = "Comma".into();
+        mac_ev.modifiers.cmd = true;
+        assert_eq!(
+            shortcut_from_key_event(&mac_ev, Os::MacOs).as_deref(),
+            Some("mod+,")
+        );
+
+        let mut fn_ev = KeyEvent::default();
+        fn_ev.key = "F11".into();
+        assert_eq!(
+            shortcut_from_key_event(&fn_ev, Os::Windows).as_deref(),
+            Some("f11")
         );
     }
 }

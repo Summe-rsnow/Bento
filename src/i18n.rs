@@ -38,12 +38,12 @@ impl LocaleCatalog {
 
     fn table(&self, locale: BentoLocale) -> &HashMap<String, String> {
         match locale {
-            BentoLocale::ZhCn => self
-                .zh_cn
-                .get_or_init(|| serde_json::from_str(self.zh_cn_json).expect("invalid zh-CN locale JSON")),
-            BentoLocale::EnUs => self
-                .en_us
-                .get_or_init(|| serde_json::from_str(self.en_us_json).expect("invalid en-US locale JSON")),
+            BentoLocale::ZhCn => self.zh_cn.get_or_init(|| {
+                serde_json::from_str(self.zh_cn_json).expect("invalid zh-CN locale JSON")
+            }),
+            BentoLocale::EnUs => self.en_us.get_or_init(|| {
+                serde_json::from_str(self.en_us_json).expect("invalid en-US locale JSON")
+            }),
         }
     }
 
@@ -108,6 +108,16 @@ impl LocaleCatalog {
             );
         }
     }
+}
+
+/// Declares a static [`LocaleCatalog`] from `zh-CN.json` and `en-US.json` paths
+/// relative to the calling file (`include_str!`).
+#[macro_export]
+macro_rules! define_locale_bundle {
+    ($name:ident, $zh_path:expr, $en_path:expr $(,)?) => {
+        static $name: $crate::LocaleCatalog =
+            $crate::LocaleCatalog::new(include_str!($zh_path), include_str!($en_path));
+    };
 }
 
 static BENTO_LOCALES: LocaleCatalog = LocaleCatalog::new(
@@ -248,6 +258,13 @@ pub(crate) enum CopyKey {
     CloseBehaviorAskDesc,
     CloseBehaviorTrayDesc,
     CloseBehaviorExitDesc,
+    KeymapTitle,
+    KeymapPressKeys,
+    KeymapUnbound,
+    KeymapUnbind,
+    KeymapResetOne,
+    KeymapResetAll,
+    KeymapReplace,
 }
 
 impl CopyKey {
@@ -303,6 +320,13 @@ impl CopyKey {
             Self::CloseBehaviorAskDesc => "CloseBehaviorAskDesc",
             Self::CloseBehaviorTrayDesc => "CloseBehaviorTrayDesc",
             Self::CloseBehaviorExitDesc => "CloseBehaviorExitDesc",
+            Self::KeymapTitle => "KeymapTitle",
+            Self::KeymapPressKeys => "KeymapPressKeys",
+            Self::KeymapUnbound => "KeymapUnbound",
+            Self::KeymapUnbind => "KeymapUnbind",
+            Self::KeymapResetOne => "KeymapResetOne",
+            Self::KeymapResetAll => "KeymapResetAll",
+            Self::KeymapReplace => "KeymapReplace",
         }
     }
 }
@@ -421,6 +445,11 @@ pub(crate) fn about_check_error(locale: BentoLocale, err: &str) -> String {
     format_template(locale, "AboutCheckError", &[("err", err)])
 }
 
+#[cfg(feature = "keymap")]
+pub(crate) fn keymap_conflict(locale: BentoLocale, target: &str) -> String {
+    format_template(locale, "KeymapConflict", &[("target", target)])
+}
+
 pub(crate) fn err_parse_release(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
     let err_s = err.to_string();
     format_template(locale, "ErrParseRelease", &[("err", &err_s)])
@@ -473,6 +502,9 @@ mod tests {
         assert_eq!(tr(BentoLocale::EnUs, CopyKey::About), "About");
         assert_eq!(about_app(BentoLocale::ZhCn, "Bento"), "关于 Bento");
         assert_eq!(about_app(BentoLocale::EnUs, "Bento"), "About Bento");
-        assert_eq!(err_github_http(BentoLocale::EnUs, 404), "GitHub returned HTTP 404");
+        assert_eq!(
+            err_github_http(BentoLocale::EnUs, 404),
+            "GitHub returned HTTP 404"
+        );
     }
 }

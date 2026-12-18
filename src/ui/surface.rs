@@ -4,15 +4,15 @@ use nsh_base::{dialog, theme};
 use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
-use crate::i18n::{self, bento_locale, CopyKey};
+use crate::i18n::{self, CopyKey, bento_locale};
 use crate::motion::{
-    effective_duration_for, is_reduced_motion, MotionToken, DIALOG_ENTER_SCALE, OVERLAY_ENTER_MS,
-    OVERLAY_SHIFT_PT,
+    DIALOG_ENTER_SCALE, MotionToken, OVERLAY_ENTER_MS, OVERLAY_SHIFT_PT, effective_duration_for,
+    is_reduced_motion,
 };
 
-use super::button::{action, action_sm, icon_action_with_tip, ButtonKind, IconKind};
+use super::button::{ButtonKind, IconKind, action, action_sm, icon_action_with_tip};
 use super::progress::{progress_bar, progress_bar_indeterminate};
-use super::{color, focus_ring, icons, radius_tier, ControlDensity, RadiusTier, ValueTone};
+use super::{ControlDensity, RadiusTier, ValueTone, color, focus_ring, icons, radius_tier};
 
 /// A grouped flat card surface with `1.5R` corner radius, hairline border, and zero base shadow.
 pub fn card() -> View {
@@ -130,7 +130,11 @@ where
                 .text_color(move || theme().muted_foreground),
         );
     if let Some((label, on_press)) = cta {
-        col = col.child(view().pt_1().child(action(ButtonKind::Primary, label, on_press)));
+        col = col.child(
+            view()
+                .pt_1()
+                .child(action(ButtonKind::Primary, label, on_press)),
+        );
     }
     col
 }
@@ -204,7 +208,12 @@ pub fn notice_toast(
     dot_color: impl Fn() -> AdaptiveColor + Copy + 'static,
     on_close: impl Fn() + 'static,
 ) -> impl IntoElement {
-    notice_toast_with_action(message, dot_color, None::<(&'static str, Box<dyn Fn()>)>, on_close)
+    notice_toast_with_action(
+        message,
+        dot_color,
+        None::<(&'static str, Box<dyn Fn()>)>,
+        on_close,
+    )
 }
 
 /// Floating bottom feedback toast with optional inline action button and `LiveRegion::Polite`
@@ -339,7 +348,10 @@ pub fn progress_modal_dialog(max_width: f32, content: impl IntoElement) -> impl 
 }
 
 /// A two-column metadata row with a fixed muted label on the left and a value element on the right.
-pub fn meta_row(label: impl IntoReactive<SharedString>, value: impl IntoElement) -> impl IntoElement {
+pub fn meta_row(
+    label: impl IntoReactive<SharedString>,
+    value: impl IntoElement,
+) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()
@@ -466,14 +478,11 @@ pub fn confirm_dialog(
         title_view.into_element()
     };
 
-    let body = view()
-        .gap_4()
-        .child(header)
-        .child(
-            text(description)
-                .text_xs()
-                .text_color(move || theme().muted_foreground),
-        );
+    let body = view().gap_4().child(header).child(
+        text(description)
+            .text_xs()
+            .text_color(move || theme().muted_foreground),
+    );
     let body = if let Some(extra_el) = extra {
         body.child(extra_el)
     } else {
@@ -551,16 +560,15 @@ pub fn progress_modal_content(
                 )),
         );
     if let (Some(label), Some(cb)) = (cancel_label, on_cancel) {
-        root = root.child(
-            view()
-                .flex_row()
-                .justify_end()
-                .child(action_sm(ButtonKind::Secondary, label, move || {
-                    if !canceling() {
-                        cb();
-                    }
-                })),
-        );
+        root = root.child(view().flex_row().justify_end().child(action_sm(
+            ButtonKind::Secondary,
+            label,
+            move || {
+                if !canceling() {
+                    cb();
+                }
+            },
+        )));
     }
     root
 }
@@ -599,7 +607,13 @@ where
     FReady: Fn() -> EReady + 'static,
     EReady: IntoElement + 'static,
 {
-    async_state_shell_with_stale(is_loading_empty, || false, error_when_empty, on_retry, ready)
+    async_state_shell_with_stale(
+        is_loading_empty,
+        || false,
+        error_when_empty,
+        on_retry,
+        ready,
+    )
 }
 
 /// Variant of [`async_state_shell`] supporting `is_refreshing_stale`: keeps already-loaded content
@@ -707,11 +721,32 @@ pub fn table_header_cell(
         .text_xs()
         .font_weight(FontWeight::MEDIUM)
         .text_color(move || theme().muted_foreground);
-    if align_end {
-        txt.text_right()
-    } else {
-        txt
-    }
+    if align_end { txt.text_right() } else { txt }
+}
+
+/// Semantic single-value scroll container placing horizontal/bottom padding inside the scroll
+/// viewport so overlay scrollbars stay flush against the outer edge (`ISSUE-011`).
+pub fn page_scroll_body(pad_x: f32, pad_bottom: f32, content: impl IntoElement) -> Scroll {
+    scroll().w_full().flex_1().min_h(px(0.0)).child(
+        view()
+            .w_full()
+            .px(px(pad_x))
+            .pb(px(pad_bottom))
+            .child(content),
+    )
+}
+
+/// Adaptive variant of [`page_scroll_body`] reading [`crate::responsive::page_horizontal_padding`]
+/// and [`crate::responsive::bottom_scroll_clearance`] reactively (`ISSUE-011`).
+pub fn page_scroll_body_adaptive(content: impl IntoElement) -> Scroll {
+    scroll().w_full().flex_1().min_h(px(0.0)).child(
+        view()
+            .w_full()
+            .pl(move || px(crate::responsive::page_horizontal_padding().0))
+            .pr(move || px(crate::responsive::page_horizontal_padding().1))
+            .pb(move || px(crate::responsive::bottom_scroll_clearance()))
+            .child(content),
+    )
 }
 
 /// Virtualized-safe table/list row shell using [`ControlDensity`] height, `H` hover wash,

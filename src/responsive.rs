@@ -2,6 +2,7 @@
 //! geometry helpers shared across Desktop and Mobile (Android / iOS) NSH apps.
 
 use crate::shell::is_mobile_platform;
+use nsh_core::prelude::*;
 
 /// Effective safe-area insets in logical points, incorporating platform fallbacks
 /// for display cutouts (notches / punch-holes), system gesture bars, and modern
@@ -36,7 +37,13 @@ impl SafeInsets {
     /// On mobile devices, applies conservative minimums so notch / punch-hole
     /// cutouts and bottom gesture bars remain protected even on devices or
     /// early frames before the OS reports non-zero insets.
-    pub fn compute(is_mobile: bool, raw_top: f32, raw_bottom: f32, raw_left: f32, raw_right: f32) -> Self {
+    pub fn compute(
+        is_mobile: bool,
+        raw_top: f32,
+        raw_bottom: f32,
+        raw_left: f32,
+        raw_right: f32,
+    ) -> Self {
         if !is_mobile {
             return Self::ZERO;
         }
@@ -246,13 +253,145 @@ impl LayoutMetrics {
     }
 }
 
+/// Configurable responsive grid geometry specification shared across media grids
+/// (`Matcha`/`Mango`) and portrait account tiles (`Baozi`) (`ISSUE-003`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CardGridSpec {
+    pub target_w: f32,
+    pub min_w: f32,
+    pub max_w: f32,
+    pub min_cols: usize,
+    pub gap: f32,
+    pub compact_breakpoint: f32,
+    pub compact_target_w: f32,
+    pub compact_min_w: f32,
+    pub compact_max_w: f32,
+    pub compact_min_cols: usize,
+    pub fallback_w: f32,
+    pub compact_fallback_w: f32,
+    pub is_mobile: bool,
+}
+
+impl CardGridSpec {
+    /// Preset for book/comic cover cards (`Matcha` / `Mango`).
+    pub const fn media(is_mobile: bool) -> Self {
+        Self {
+            target_w: 168.0,
+            min_w: 110.0,
+            max_w: 224.0,
+            min_cols: 2,
+            gap: if is_mobile { 8.0 } else { 12.0 },
+            compact_breakpoint: 540.0,
+            compact_target_w: 112.0,
+            compact_min_w: 80.0,
+            compact_max_w: 152.0,
+            compact_min_cols: 3,
+            fallback_w: 152.0,
+            compact_fallback_w: 104.0,
+            is_mobile,
+        }
+    }
+
+    /// Preset for portrait account cards (`Baozi`, eliminates trailing whitespace on resize).
+    pub const fn portrait_tile() -> Self {
+        Self {
+            target_w: 166.0,
+            min_w: 146.0,
+            max_w: 220.0,
+            min_cols: 2,
+            gap: 12.0,
+            compact_breakpoint: 420.0,
+            compact_target_w: 148.0,
+            compact_min_w: 120.0,
+            compact_max_w: 180.0,
+            compact_min_cols: 2,
+            fallback_w: 166.0,
+            compact_fallback_w: 148.0,
+            is_mobile: false,
+        }
+    }
+}
+
+/// Computes a balanced responsive card width for `container_w` using `spec`, avoiding
+/// ragged trailing gaps.
+pub fn compute_responsive_card_width(container_w: f32, spec: CardGridSpec) -> f32 {
+    let gap = spec.gap.max(0.0);
+    if container_w <= 100.0 {
+        return if spec.is_mobile {
+            spec.compact_fallback_w
+        } else {
+            spec.fallback_w
+        };
+    }
+    let compact = spec.is_mobile || container_w < spec.compact_breakpoint;
+    if compact {
+        let cols = ((container_w + gap) / (spec.compact_target_w + gap))
+            .floor()
+            .max(spec.compact_min_cols.max(1) as f32);
+        ((container_w - gap * (cols - 1.0) - 4.0) / cols)
+            .floor()
+            .clamp(spec.compact_min_w, spec.compact_max_w)
+    } else {
+        let cols = ((container_w + gap) / (spec.target_w + gap))
+            .floor()
+            .max(spec.min_cols.max(1) as f32);
+        ((container_w - gap * (cols - 1.0) - 4.0) / cols)
+            .floor()
+            .clamp(spec.min_w, spec.max_w)
+    }
+}
+
+/// Computes `(columns, card_width)` for `container_w` and `spec`.
+pub fn grid_columns_and_width_for(container_w: f32, spec: CardGridSpec) -> (usize, f32) {
+    let card_w = compute_responsive_card_width(container_w, spec);
+    let gap = spec.gap.max(0.0);
+    let cols = if container_w <= 100.0 {
+        if spec.is_mobile {
+            spec.compact_min_cols.max(1)
+        } else {
+            spec.min_cols.max(1)
+        }
+    } else {
+        (((container_w + gap) / (card_w + gap)).floor() as usize).max(1)
+    };
+    (cols, card_w)
+}
+
+/// Creates a debounced reactive card-width signal (`> 1.5pt` hysteresis) and an `on_layout`
+/// callback to attach to the grid container (`ISSUE-003`).
+pub fn responsive_card_width_state(
+    spec: CardGridSpec,
+    initial_container_w: f32,
+) -> (Signal<f32>, impl Fn(&Bounds<Points>) + Clone + 'static) {
+    let card_w = signal(compute_responsive_card_width(initial_container_w, spec));
+    let last_container_w = signal(initial_container_w);
+    let on_layout = move |bounds: &Bounds<Points>| {
+        let w = bounds.size.width.0;
+        if w <= 40.0 {
+            return;
+        }
+        let prev = last_container_w.get_untracked();
+        if (w - prev).abs() > 1.5 {
+            last_container_w.set(w);
+            let next_card = compute_responsive_card_width(w, spec);
+            if (next_card - card_w.get_untracked()).abs() > 0.5 {
+                card_w.set(next_card);
+            }
+        }
+    };
+    (card_w, on_layout)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn safe_insets_desktop_is_zero_and_mobile_applies_cutout_floors() {
-        assert_eq!(SafeInsets::compute(false, 48.0, 34.0, 24.0, 24.0), SafeInsets::ZERO);
+        assert_eq!(
+            SafeInsets::compute(false, 48.0, 34.0, 24.0, 24.0),
+            SafeInsets::ZERO
+        );
 
         let mobile_fallback = SafeInsets::compute(true, 0.0, 0.0, 0.0, 0.0);
         assert_eq!(mobile_fallback.top, 36.0);
@@ -268,12 +407,30 @@ mod tests {
 
     #[test]
     fn viewport_class_distinguishes_compact_medium_expanded() {
-        assert_eq!(ViewportClass::from_width(390.0, true), ViewportClass::Compact);
-        assert_eq!(ViewportClass::from_width(720.0, true), ViewportClass::Compact);
-        assert_eq!(ViewportClass::from_width(820.0, true), ViewportClass::Medium);
-        assert_eq!(ViewportClass::from_width(640.0, false), ViewportClass::Compact);
-        assert_eq!(ViewportClass::from_width(960.0, false), ViewportClass::Medium);
-        assert_eq!(ViewportClass::from_width(1280.0, false), ViewportClass::Expanded);
+        assert_eq!(
+            ViewportClass::from_width(390.0, true),
+            ViewportClass::Compact
+        );
+        assert_eq!(
+            ViewportClass::from_width(720.0, true),
+            ViewportClass::Compact
+        );
+        assert_eq!(
+            ViewportClass::from_width(820.0, true),
+            ViewportClass::Medium
+        );
+        assert_eq!(
+            ViewportClass::from_width(640.0, false),
+            ViewportClass::Compact
+        );
+        assert_eq!(
+            ViewportClass::from_width(960.0, false),
+            ViewportClass::Medium
+        );
+        assert_eq!(
+            ViewportClass::from_width(1280.0, false),
+            ViewportClass::Expanded
+        );
     }
 
     #[test]
@@ -313,5 +470,25 @@ mod tests {
             page_horizontal_padding_for(true, mobile_insets),
             (32.0, 12.0)
         );
+    }
+
+    #[test]
+    fn card_grid_spec_covers_media_and_portrait_tile_widths() {
+        let media_m = CardGridSpec::media(true);
+        let (m_cols, m_w) = grid_columns_and_width_for(366.0, media_m);
+        assert_eq!(m_cols, 3);
+        assert!((100.0..=124.0).contains(&m_w));
+
+        let tile = CardGridSpec::portrait_tile();
+        for container_w in [540.0_f32, 760.0, 1020.0, 1280.0] {
+            let (cols, cw) = grid_columns_and_width_for(container_w, tile);
+            assert!(cols >= 2);
+            let used = cols as f32 * cw + (cols.saturating_sub(1) as f32) * tile.gap;
+            let trailing_gap = container_w - used;
+            assert!(
+                trailing_gap >= 0.0 && trailing_gap < cw * 0.45,
+                "portrait_tile({container_w}) left ragged gap {trailing_gap} (cols={cols}, cw={cw})"
+            );
+        }
     }
 }

@@ -4,13 +4,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bento::hotkey::{
-    bind_global_hotkey, toggle_window_visibility, HotkeyBinding, HotkeyStatus,
-};
+use bento::hotkey::{HotkeyBinding, HotkeyStatus, bind_global_hotkey, toggle_window_visibility};
+use bento::keymap::DesktopKeymap;
 use bento::notifications::{dismiss_notification, notify, notify_progress, set_app_badge};
 use bento::shell::{
-    about_icon_button, autostart_enabled, autostart_tray_item, bento_locale, bind_close_handler,
-    bottom_scroll_clearance, bottom_scroll_clearance_or, clear_window_progress,
+    BentoLocale, CloseBehavior, DesktopWindowOptions, NoticeCenter, NoticeTone, ThemeMode,
+    WindowProgressState, about_icon_button, autostart_enabled, autostart_tray_item, bento_locale,
+    bind_close_handler, bottom_scroll_clearance, bottom_scroll_clearance_or, clear_window_progress,
     close_behavior_submenu, confirm_close_dialog, desktop_window, desktop_window_with_options,
     floating_dock, floating_dock_item, init_autostart_for_test, is_window_fullscreen,
     mobile_aware_notice_overlay, mobile_top_bar, mobile_top_bar_with_below, mobile_touch_icon,
@@ -18,22 +18,26 @@ use bento::shell::{
     remember_window_placement_with_key, restore_and_focus_window, save_window_placement,
     set_autostart_enabled, set_bento_locale, set_silent_launch_for_test, set_window_fullscreen,
     set_window_progress, title_bar_autostart_toggle, title_bar_brand_clickable,
-    title_bar_right_with_theme, title_bar_shell, toggle_window_fullscreen, BentoLocale,
-    CloseBehavior, DesktopWindowOptions, NoticeCenter, NoticeTone, ThemeMode, WindowProgressState,
+    title_bar_right_with_theme, title_bar_shell, toggle_window_fullscreen,
 };
 use bento::testing::MemoryStorage;
 use bento::theme_accent::apply_accent_theme;
 use bento::ui::{
-    accent_color_picker, action_busy, action_sheet, async_state_shell, bottom_nav_item,
+    ActionSheetItem, ActionSheetTone, ButtonKind, IconKind, TabItem, accent_color_picker,
+    action_busy, action_sheet, async_state_shell, bottom_nav_item, bottom_sheet,
     close_behavior_radio_group, close_behavior_selector, confirm_dialog, form_field, hotkey_badge,
-    hotkey_editor, icon_action_spinning_with_tip, icons, modal_dialog, notice_toast,
-    progress_modal_dialog, search_input_reactive, search_input_with_submit,
-    section_title_with_icon, segmented_text_group, segmented_text_item, setting_row,
-    sidebar_nav_item_reactive, skeleton_bar, skeleton_block, slider, styled_context_menu,
-    styled_menu, styled_menu_item, styled_menu_item_checked, styled_menu_separator, styled_popover,
-    svg_icon, tag_input, text_field, ActionSheetItem, ActionSheetTone, ButtonKind, IconKind,
+    hotkey_editor, icon_action_spinning_with_tip, icons, keymap_settings_card, modal_dialog,
+    notice_toast, page_scroll_body, progress_modal_dialog, search_input_reactive,
+    search_input_with_submit, section_title_with_icon, segmented_text_group, segmented_text_item,
+    setting_row, sidebar_nav_item_reactive, skeleton_bar, skeleton_block, slider,
+    sliding_tab_strip, styled_context_menu, styled_menu, styled_menu_item,
+    styled_menu_item_checked, styled_menu_separator, styled_popover, svg_icon, tag_input,
+    text_field,
 };
-use bento::updater::{about_dialog_with_tagline, run_update_check, trigger_update_check, UpdateStatus};
+use bento::updater::{
+    UpdateStatus, about_dialog_with_tagline, about_panel_with_tagline, run_update_check,
+    trigger_update_check,
+};
 use bento::{AppMeta, DEFAULT_THEME_JSON};
 use nsh_base::theme;
 use nsh_core::desktop::{
@@ -46,7 +50,7 @@ use nsh_core::platform::{Idiom, Os};
 use nsh_core::prelude::*;
 use nsh_core::{
     ApproxTextEngine, Command, Core, Edges, EventKind, EventPayload, MountBatch, MountItem, NodeId,
-    PayloadValue, PressEvent, ViewKind, ROOT_ID,
+    PayloadValue, PressEvent, ROOT_ID, ViewKind,
 };
 
 fn make_placement(x: f32, y: f32, w: f32, h: f32) -> WindowPlacement {
@@ -56,7 +60,12 @@ fn make_placement(x: f32, y: f32, w: f32, h: f32) -> WindowPlacement {
     )
 }
 
-fn make_window_state(placement: WindowPlacement, visible: bool, minimized: bool, focused: bool) -> WindowState {
+fn make_window_state(
+    placement: WindowPlacement,
+    visible: bool,
+    minimized: bool,
+    focused: bool,
+) -> WindowState {
     let mut st = WindowState::new(placement.bounds, placement);
     st.visible = visible;
     st.minimized = minimized;
@@ -179,7 +188,11 @@ fn window_placement_restores_debounces_ignores_minimized_and_flushes_on_quit() {
     );
 
     // Seed initial window state matching `saved`: no redundant write is scheduled.
-    send_window_state(&mut core, win_id, make_window_state(saved, true, false, true));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(saved, true, false, true),
+    );
     let _ = core.commit();
     core.run_component_tasks();
     assert_eq!(core.next_task_timer(), None);
@@ -211,7 +224,10 @@ fn window_placement_restores_debounces_ignores_minimized_and_flushes_on_quit() {
     let due_c = core
         .next_task_timer()
         .expect("expected rescheduled 250ms debounce timer after move C");
-    assert!(due_c > due_b, "rescheduled timer should move deadline forward");
+    assert!(
+        due_c > due_b,
+        "rescheduled timer should move deadline forward"
+    );
 
     // Advance past B's original deadline while still before C's deadline -> B must have been cancelled.
     let after_b_before_c = due_b + Duration::from_millis(15);
@@ -271,13 +287,13 @@ fn bind_close_handler_flushes_placement_before_tray_hide_reopens_and_filters_inv
             let win = current_window();
             remember_window_placement_with_key(win.clone(), "close.key", 820.0, 540.0);
             bind_close_handler(win.clone(), || CloseBehavior::Tray, || {});
-            view().flex_1().child(
-                view().test_id("save-direct").on_press(move || {
+            view()
+                .flex_1()
+                .child(view().test_id("save-direct").on_press(move || {
                     // Direct save_window_placement with too-high min_width does not save.
                     save_window_placement(&win, "direct.too_small", 2000.0, 540.0);
                     save_window_placement(&win, "direct.ok", 820.0, 540.0);
-                }),
-            )
+                }))
         })
     }
 
@@ -286,7 +302,11 @@ fn bind_close_handler_flushes_placement_before_tray_hide_reopens_and_filters_inv
     let win_id = open_window_id(&batch, "main");
     let save_btn = find_test_id(&batch, "save-direct");
 
-    send_window_state(&mut core, win_id, make_window_state(initial, true, false, true));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(initial, true, false, true),
+    );
     let _ = core.commit();
     let _ = press_node(&mut core, save_btn);
 
@@ -298,7 +318,11 @@ fn bind_close_handler_flushes_placement_before_tray_hide_reopens_and_filters_inv
 
     // Move window and immediately press close BEFORE 250ms debounce expires.
     let updated = make_placement(310.0, 210.0, 1080.0, 680.0);
-    send_window_state(&mut core, win_id, make_window_state(updated, true, false, true));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(updated, true, false, true),
+    );
     let _ = core.commit();
     assert!(storage.get("close.key").is_none());
 
@@ -310,9 +334,11 @@ fn bind_close_handler_flushes_placement_before_tray_hide_reopens_and_filters_inv
         })),
     );
     let batch = core.commit().unwrap();
-    assert!(window_commands(&batch, win_id)
-        .iter()
-        .any(|cmd| matches!(cmd, DesktopCommand::Request(WindowRequest::Hide))));
+    assert!(
+        window_commands(&batch, win_id)
+            .iter()
+            .any(|cmd| matches!(cmd, DesktopCommand::Request(WindowRequest::Hide)))
+    );
     assert_eq!(
         storage.get("close.key").as_deref(),
         Some(serde_json::to_string(&updated).unwrap().as_str())
@@ -384,7 +410,11 @@ fn unregister_commands(batch: &MountBatch) -> Vec<u32> {
         .collect()
 }
 
-fn send_shortcut_answer(core: &mut Core<ApproxTextEngine>, id: u32, registered: bool) -> MountBatch {
+fn send_shortcut_answer(
+    core: &mut Core<ApproxTextEngine>,
+    id: u32,
+    registered: bool,
+) -> MountBatch {
     let _ = core.component_event(
         ROOT_ID,
         EventKind::Menu,
@@ -443,13 +473,13 @@ fn bind_global_hotkey_validates_registers_handles_stale_generations_and_triggers
         );
 
         OUTPUTS.with(|slot| *slot.borrow_mut() = Some((statuses, triggers)));
-        view().flex_1().child(
-            view().test_id("hotkey-driver").on_press(move || {
+        view()
+            .flex_1()
+            .child(view().test_id("hotkey-driver").on_press(move || {
                 if let Some(next) = QUEUE.with(|q| q.borrow_mut().pop_front()) {
                     binding.set(next);
                 }
-            }),
-        )
+            }))
     }
 
     core.mount_root(&Root::of::<HotkeyApp>());
@@ -565,11 +595,11 @@ fn toggle_window_visibility_respects_focus_visibility_and_minimized_state() {
         desktop_window("ToggleTest", 820.0, 540.0, 42.0, || {
             let win = current_window();
             remember_window_placement_with_key(win.clone(), "toggle.placement.v1", 820.0, 540.0);
-            view().flex_1().child(
-                view().test_id("toggle-btn").on_press(move || {
+            view()
+                .flex_1()
+                .child(view().test_id("toggle-btn").on_press(move || {
                     toggle_window_visibility(&win);
-                }),
-            )
+                }))
         })
     }
 
@@ -590,7 +620,11 @@ fn toggle_window_visibility_respects_focus_visibility_and_minimized_state() {
 
     // Case 1: visible && focused && !minimized -> flush placement + Hide.
     let updated = make_placement(220.0, 140.0, 1040.0, 680.0);
-    send_window_state(&mut core, win_id, make_window_state(updated, true, false, true));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(updated, true, false, true),
+    );
     let _ = core.commit();
     assert!(storage.get("toggle.placement.v1").is_none());
 
@@ -602,30 +636,54 @@ fn toggle_window_visibility_respects_focus_visibility_and_minimized_state() {
     );
 
     // Case 2: hidden -> Restore + Show + Focus.
-    send_window_state(&mut core, win_id, make_window_state(updated, false, false, false));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(updated, false, false, false),
+    );
     let _ = core.commit();
     let batch = press_node(&mut core, btn_id);
     assert_eq!(
         window_requests(&batch),
-        vec![WindowRequest::Restore, WindowRequest::Show, WindowRequest::Focus]
+        vec![
+            WindowRequest::Restore,
+            WindowRequest::Show,
+            WindowRequest::Focus
+        ]
     );
 
     // Case 3: visible but unfocused -> Restore + Show + Focus.
-    send_window_state(&mut core, win_id, make_window_state(updated, true, false, false));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(updated, true, false, false),
+    );
     let _ = core.commit();
     let batch = press_node(&mut core, btn_id);
     assert_eq!(
         window_requests(&batch),
-        vec![WindowRequest::Restore, WindowRequest::Show, WindowRequest::Focus]
+        vec![
+            WindowRequest::Restore,
+            WindowRequest::Show,
+            WindowRequest::Focus
+        ]
     );
 
     // Case 4: visible && focused but minimized -> Restore + Show + Focus.
-    send_window_state(&mut core, win_id, make_window_state(updated, true, true, true));
+    send_window_state(
+        &mut core,
+        win_id,
+        make_window_state(updated, true, true, true),
+    );
     let _ = core.commit();
     let batch = press_node(&mut core, btn_id);
     assert_eq!(
         window_requests(&batch),
-        vec![WindowRequest::Restore, WindowRequest::Show, WindowRequest::Focus]
+        vec![
+            WindowRequest::Restore,
+            WindowRequest::Show,
+            WindowRequest::Focus
+        ]
     );
 }
 
@@ -665,7 +723,10 @@ fn window_progress_sets_clamps_and_clears_progress_attributes() {
             _ => None,
         })
         .expect("expected SetAttributes with clamped progress");
-    let wp = attrs.progress.flatten().expect("expected Some(WindowProgress)");
+    let wp = attrs
+        .progress
+        .flatten()
+        .expect("expected Some(WindowProgress)");
     assert_eq!(wp.state, WindowProgressState::Normal);
     assert_eq!(wp.value, Some(Percentage(1.0)));
 
@@ -845,30 +906,38 @@ fn ui_controls_render_title_bar_hotkey_badge_and_editor_across_statuses() {
     let batch = press_node(&mut core, driver_id);
     let registering_texts = texts_of(&batch);
     assert!(registering_texts.iter().any(|t| t == "正在注册…"));
-    assert!(registering_texts
-        .iter()
-        .any(|t| t == "正在向系统注册全局快捷键…"));
+    assert!(
+        registering_texts
+            .iter()
+            .any(|t| t == "正在向系统注册全局快捷键…")
+    );
 
     let batch = press_node(&mut core, driver_id);
     let registered_texts = texts_of(&batch);
-    assert!(registered_texts
-        .iter()
-        .any(|t| t == "已启用 (Ctrl+Shift+Space)"));
+    assert!(
+        registered_texts
+            .iter()
+            .any(|t| t == "已启用 (Ctrl+Shift+Space)")
+    );
     assert!(registered_texts.iter().any(|t| t == "当前生效："));
 
     let batch = press_node(&mut core, driver_id);
     let conflict_texts = texts_of(&batch);
     assert!(conflict_texts.iter().any(|t| t == "热键冲突 (Ctrl+Alt+F)"));
-    assert!(conflict_texts
-        .iter()
-        .any(|t| t.contains("已被其他程序占用")));
+    assert!(
+        conflict_texts
+            .iter()
+            .any(|t| t.contains("已被其他程序占用"))
+    );
 
     let batch = press_node(&mut core, driver_id);
     let invalid_texts = texts_of(&batch);
     assert!(invalid_texts.iter().any(|t| t == "快捷键无效"));
-    assert!(invalid_texts
-        .iter()
-        .any(|t| t == "invalid keystroke syntax"));
+    assert!(
+        invalid_texts
+            .iter()
+            .any(|t| t == "invalid keystroke syntax")
+    );
 }
 
 #[test]
@@ -892,9 +961,7 @@ fn autostart_controller_test_mode_toggles_state_and_emits_notices_without_os_mut
             let next = !autostart_enabled();
             set_autostart_enabled(next);
             refresh_autostart();
-            let notice = NoticeCenter::global()
-                .current()
-                .map(|n| (n.text, n.tone));
+            let notice = NoticeCenter::global().current().map(|n| (n.text, n.tone));
             STATE_LOG.with(|log| log.borrow_mut().push((autostart_enabled(), notice)));
         });
 
@@ -1139,13 +1206,19 @@ fn ui_v130_controls_and_icons_render_and_update_reactively() {
             .child(text(move || format!("tags:{}", tags.get().join("|"))))
             .child(
                 styled_popover()
-                    .trigger(view().test_id("popover-trigger").child(text("Open Popover")))
+                    .trigger(
+                        view()
+                            .test_id("popover-trigger")
+                            .child(text("Open Popover")),
+                    )
                     .child(text("Popover Content")),
             )
             .child(
                 styled_menu()
                     .trigger(view().test_id("menu-trigger").child(text("Open Menu")))
-                    .child(styled_menu_item("重命名", move || selected_menu.set("rename")))
+                    .child(styled_menu_item("重命名", move || {
+                        selected_menu.set("rename")
+                    }))
                     .child(styled_menu_separator())
                     .child(styled_menu_item_checked(
                         move || checked_item.get(),
@@ -1251,7 +1324,9 @@ fn ui_v130_controls_and_icons_render_and_update_reactively() {
     ));
     let batch = core2.commit().unwrap();
     assert!(
-        texts_of(&batch).iter().any(|t| t == "tags:Action|Sci-Fi|Fantasy"),
+        texts_of(&batch)
+            .iter()
+            .any(|t| t == "tags:Action|Sci-Fi|Fantasy"),
         "expected Fantasy added and duplicate Action skipped, got {:?}",
         texts_of(&batch)
     );
@@ -1414,7 +1489,12 @@ fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
         set_silent_launch_for_test(true);
         desktop_window("SilentApp", 820.0, 540.0, 48.0, || {
             let win = current_window();
-            remember_window_placement_with_key(win.clone(), "silent.window.placement.v1", 820.0, 540.0);
+            remember_window_placement_with_key(
+                win.clone(),
+                "silent.window.placement.v1",
+                820.0,
+                540.0,
+            );
             bind_close_handler(win.clone(), || CloseBehavior::Tray, || {});
             view().flex_1().child(
                 view()
@@ -1427,9 +1507,13 @@ fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
     core.mount_root(&Root::of::<SilentLaunchApp>());
     let batch = core.commit().unwrap();
     let win_id = open_window_id(&batch, "main");
-    let cmds: Vec<_> = window_commands(&batch, win_id).into_iter().cloned().collect();
+    let cmds: Vec<_> = window_commands(&batch, win_id)
+        .into_iter()
+        .cloned()
+        .collect();
     assert!(
-        cmds.iter().any(|c| matches!(c, DesktopCommand::OpenWindow(_))),
+        cmds.iter()
+            .any(|c| matches!(c, DesktopCommand::OpenWindow(_))),
         "expected OpenWindow, got {cmds:?}"
     );
     assert!(
@@ -1438,13 +1522,15 @@ fn desktop_window_silent_launch_starts_hidden_and_restores_on_reopen_or_tray() {
         "expected WindowRequest::Hide on silent launch, got {cmds:?}"
     );
     assert!(
-        cmds.iter()
-            .any(|c| matches!(c, DesktopCommand::Request(WindowRequest::SetPlacement(p)) if *p == saved)),
+        cmds.iter().any(
+            |c| matches!(c, DesktopCommand::Request(WindowRequest::SetPlacement(p)) if *p == saved)
+        ),
         "expected SetPlacement alongside Hide on silent launch, got {cmds:?}"
     );
 
     // Hidden state reported by platform must not overwrite saved placement.
-    let hidden_state = make_window_state(make_placement(0.0, 0.0, 960.0, 640.0), false, false, false);
+    let hidden_state =
+        make_window_state(make_placement(0.0, 0.0, 960.0, 640.0), false, false, false);
     send_window_state(&mut core, win_id, hidden_state);
     let _ = core.commit();
     assert_eq!(storage.get(key).as_deref(), Some(saved_json.as_str()));
@@ -1625,9 +1711,10 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
                     || {},
                     || {},
                 ))
-                .child(when(move || confirm_open.get(), move || {
-                    confirm_close_dialog(confirm_open, win.clone(), "Mango", |_| {})
-                }))
+                .child(when(
+                    move || confirm_open.get(),
+                    move || confirm_close_dialog(confirm_open, win.clone(), "Mango", |_| {}),
+                ))
         })
     }
 
@@ -1666,7 +1753,13 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
             .collect()
     };
     let initial_a11y = a11y_labels_of(&init_batch);
-    for expected in ["关于 Mango", "关于", "清空搜索", "移除标签 Tag1", "关闭提示"] {
+    for expected in [
+        "关于 Mango",
+        "关于",
+        "清空搜索",
+        "移除标签 Tag1",
+        "关闭提示",
+    ] {
         assert!(
             initial_a11y.iter().any(|l| l == expected),
             "expected a11y label `{expected}` in initial ZhCn labels: {initial_a11y:?}"
@@ -1765,7 +1858,9 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
         out
     };
     assert!(
-        tray_labels_of(&init_batch).iter().any(|l| l == "点击关闭按钮时"),
+        tray_labels_of(&init_batch)
+            .iter()
+            .any(|l| l == "点击关闭按钮时"),
         "expected ZhCn tray submenu, got {:?}",
         tray_labels_of(&init_batch)
     );
@@ -1787,7 +1882,11 @@ fn bento_i18n_switches_about_dialog_shell_controls_and_ui_live() {
     let set_zh_btn = find_test_id(&init_batch, "set-zh");
     let zh_batch = press_node(&mut core, set_zh_btn);
     assert!(texts_of(&zh_batch).iter().any(|t| t == "当前版本"));
-    assert!(tray_labels_of(&zh_batch).iter().any(|l| l == "点击关闭按钮时"));
+    assert!(
+        tray_labels_of(&zh_batch)
+            .iter()
+            .any(|l| l == "点击关闭按钮时")
+    );
 }
 
 fn find_modal_id(batch: &MountBatch) -> NodeId {
@@ -1888,9 +1987,11 @@ fn action_sheet_and_modal_dialogs_respect_reduce_motion_and_escape_cancel() {
                         "Chapter Actions",
                         Some("Vol 1".into()),
                         vec![
-                            ActionSheetItem::new("Download", move || log.set("download".to_owned()))
-                                .with_icon(icons::DOWNLOAD)
-                                .with_tone(ActionSheetTone::Primary),
+                            ActionSheetItem::new("Download", move || {
+                                log.set("download".to_owned())
+                            })
+                            .with_icon(icons::DOWNLOAD)
+                            .with_tone(ActionSheetTone::Primary),
                             ActionSheetItem::new("Delete", move || log.set("delete".to_owned()))
                                 .with_tone(ActionSheetTone::Destructive),
                         ],
@@ -1972,7 +2073,11 @@ fn action_sheet_and_modal_dialogs_respect_reduce_motion_and_escape_cancel() {
     let confirm_text = text_node_id(&confirm_batch, "Confirm");
     let confirm_btn = confirm_parents[&confirm_text];
     let after_confirm = press_node(&mut core, confirm_btn);
-    assert!(texts_of(&after_confirm).iter().any(|t| t == "log:confirmed"));
+    assert!(
+        texts_of(&after_confirm)
+            .iter()
+            .any(|t| t == "log:confirmed")
+    );
 
     // progress_modal_dialog & modal_dialog under reduce_motion = true render cleanly.
     let prog_batch = press_node(&mut core, find_test_id(&init, "open-progress"));
@@ -1993,11 +2098,7 @@ fn async_state_shell_form_field_skeletons_and_bottom_nav_render_and_transition()
 
         view()
             .flex_1()
-            .child(
-                view()
-                    .test_id("to-error")
-                    .on_press(move || phase.set(1)),
-            )
+            .child(view().test_id("to-error").on_press(move || phase.set(1)))
             .child(async_state_shell(
                 move || phase.get() == 0,
                 move || (phase.get() == 1).then(|| "Network error".to_owned()),
@@ -2158,15 +2259,15 @@ fn slider_and_search_input_with_submit_dispatch_events() {
         },
     ));
     let submitted_batch = core.commit().unwrap();
-    assert!(texts_of(&submitted_batch)
-        .iter()
-        .any(|t| t == "search:rust:rust"));
+    assert!(
+        texts_of(&submitted_batch)
+            .iter()
+            .any(|t| t == "search:rust:rust")
+    );
 
     let clear_btn = find_a11y_label(&typed_batch, "清空搜索");
     let cleared_batch = press_node(&mut core, clear_btn);
-    assert!(texts_of(&cleared_batch)
-        .iter()
-        .any(|t| t == "search::rust"));
+    assert!(texts_of(&cleared_batch).iter().any(|t| t == "search::rust"));
 }
 
 #[test]
@@ -2186,15 +2287,11 @@ fn settings_primitives_and_accent_theme_work_end_to_end() {
                     .test_id("locale-en")
                     .on_press(|| set_bento_locale(BentoLocale::EnUs)),
             )
-            .child(
-                view()
-                    .test_id("reset-accent-direct")
-                    .on_press(move || {
-                        apply_accent_theme(DEFAULT_THEME_JSON, "sakura").expect("apply sakura");
-                        apply_accent_theme(DEFAULT_THEME_JSON, "default").expect("reset default");
-                        accent.set("default".to_owned());
-                    }),
-            )
+            .child(view().test_id("reset-accent-direct").on_press(move || {
+                apply_accent_theme(DEFAULT_THEME_JSON, "sakura").expect("apply sakura");
+                apply_accent_theme(DEFAULT_THEME_JSON, "default").expect("reset default");
+                accent.set("default".to_owned());
+            }))
             .child(section_title_with_icon(icons::SETTINGS, "General"))
             .child(setting_row(
                 "Close behavior",
@@ -2230,9 +2327,11 @@ fn settings_primitives_and_accent_theme_work_end_to_end() {
     let parents = parent_map(&init);
     let tray_text = text_node_id(&init, "最小化到托盘");
     let after_tray = press_node(&mut core, parents[&tray_text]);
-    assert!(texts_of(&after_tray)
-        .iter()
-        .any(|t| t == "state:tray:default"));
+    assert!(
+        texts_of(&after_tray)
+            .iter()
+            .any(|t| t == "state:tray:default")
+    );
 
     // Switch locale to English -> accent chips and close options update live.
     let en_batch = press_node(&mut core, find_test_id(&init, "locale-en"));
@@ -2244,9 +2343,11 @@ fn settings_primitives_and_accent_theme_work_end_to_end() {
     // Select Sakura preset chip.
     let sakura_btn = find_a11y_label(&en_batch, "Sakura");
     let after_sakura = press_node(&mut core, sakura_btn);
-    assert!(texts_of(&after_sakura)
-        .iter()
-        .any(|t| t == "state:tray:sakura"));
+    assert!(
+        texts_of(&after_sakura)
+            .iter()
+            .any(|t| t == "state:tray:sakura")
+    );
 
     // Enter invalid hex -> inline error + notice toast appear.
     let hex_input = init
@@ -2271,9 +2372,11 @@ fn settings_primitives_and_accent_theme_work_end_to_end() {
     let apply_text = text_node_id(&en_batch, "Apply");
     let apply_btn = parents[&apply_text];
     let invalid_batch = press_node(&mut core, apply_btn);
-    assert!(texts_of(&invalid_batch)
-        .iter()
-        .any(|t| t == "Please enter a valid 6-digit hex color (e.g. #16803c)"));
+    assert!(
+        texts_of(&invalid_batch)
+            .iter()
+            .any(|t| t == "Please enter a valid 6-digit hex color (e.g. #16803c)")
+    );
 
     // Enter valid hex with mixed case & spaces -> normalized to lowercase `#ff8800`.
     core.input_changed(hex_input, " #FF8800 ", 2);
@@ -2287,15 +2390,19 @@ fn settings_primitives_and_accent_theme_work_end_to_end() {
     ));
     let _ = core.commit();
     let valid_batch = press_node(&mut core, apply_btn);
-    assert!(texts_of(&valid_batch)
-        .iter()
-        .any(|t| t == "state:tray:#ff8800"));
+    assert!(
+        texts_of(&valid_batch)
+            .iter()
+            .any(|t| t == "state:tray:#ff8800")
+    );
 
     // Direct `apply_accent_theme` inside engine/UI thread transitions cleanly back to default.
     let reset_batch = press_node(&mut core, find_test_id(&init, "reset-accent-direct"));
-    assert!(texts_of(&reset_batch)
-        .iter()
-        .any(|t| t == "state:tray:default"));
+    assert!(
+        texts_of(&reset_batch)
+            .iter()
+            .any(|t| t == "state:tray:default")
+    );
 }
 
 #[test]
@@ -2321,34 +2428,22 @@ fn updater_and_notifications_helpers_enforce_guards_and_never_panic() {
 
         view()
             .flex_1()
-            .child(
-                view()
-                    .test_id("check-when-checking")
-                    .on_press(move || {
-                        let started = run_update_check(META, None, || true, move |s| status.set(s));
-                        guard_result.set(format!("guard:{started}"));
-                    }),
-            )
-            .child(
-                view()
-                    .test_id("trigger-check")
-                    .on_press(move || {
-                        let started = trigger_update_check(status, META, None);
-                        let second = trigger_update_check(status, META, None);
-                        guard_result.set(format!("trigger:{started}:{second}"));
-                    }),
-            )
-            .child(
-                view()
-                    .test_id("fire-notifications")
-                    .on_press(|| {
-                        notify("bento-test", "Title", "Body", false);
-                        notify_progress("bento-prog", "Downloading", "50%", false);
-                        dismiss_notification("bento-prog");
-                        set_app_badge(3);
-                        set_app_badge(0);
-                    }),
-            )
+            .child(view().test_id("check-when-checking").on_press(move || {
+                let started = run_update_check(META, None, || true, move |s| status.set(s));
+                guard_result.set(format!("guard:{started}"));
+            }))
+            .child(view().test_id("trigger-check").on_press(move || {
+                let started = trigger_update_check(status, META, None);
+                let second = trigger_update_check(status, META, None);
+                guard_result.set(format!("trigger:{started}:{second}"));
+            }))
+            .child(view().test_id("fire-notifications").on_press(|| {
+                notify("bento-test", "Title", "Body", false);
+                notify_progress("bento-prog", "Downloading", "50%", false);
+                dismiss_notification("bento-prog");
+                set_app_badge(3);
+                set_app_badge(0);
+            }))
             .child(text(move || guard_result.get()))
             .child(text(move || {
                 if matches!(status.get(), UpdateStatus::Checking) {
@@ -2366,16 +2461,24 @@ fn updater_and_notifications_helpers_enforce_guards_and_never_panic() {
     // `run_update_check` returns false when `is_checking()` is true.
     let guard_batch = press_node(&mut core, find_test_id(&init, "check-when-checking"));
     assert!(texts_of(&guard_batch).iter().any(|t| t == "guard:false"));
-    assert!(!texts_of(&guard_batch).iter().any(|t| t == "status:checking"));
+    assert!(
+        !texts_of(&guard_batch)
+            .iter()
+            .any(|t| t == "status:checking")
+    );
 
     // `trigger_update_check` transitions Idle -> Checking and skips immediate second call.
     let trigger_batch = press_node(&mut core, find_test_id(&init, "trigger-check"));
-    assert!(texts_of(&trigger_batch)
-        .iter()
-        .any(|t| t == "trigger:true:false"));
-    assert!(texts_of(&trigger_batch)
-        .iter()
-        .any(|t| t == "status:checking"));
+    assert!(
+        texts_of(&trigger_batch)
+            .iter()
+            .any(|t| t == "trigger:true:false")
+    );
+    assert!(
+        texts_of(&trigger_batch)
+            .iter()
+            .any(|t| t == "status:checking")
+    );
 
     // Notifications degrade gracefully in headless runtime.
     let _ = press_node(&mut core, find_test_id(&init, "fire-notifications"));
@@ -2423,10 +2526,7 @@ fn mobile_shell_primitives_render_handle_badges_reduce_motion_and_notice_overlay
                     )
                     .into_element(),
                 ],
-                when(
-                    move || search_open.get(),
-                    || text("SearchBarRow"),
-                ),
+                when(move || search_open.get(), || text("SearchBarRow")),
             ))
             .child(mobile_top_bar(
                 text("SimpleHeader"),
@@ -2496,9 +2596,11 @@ fn mobile_shell_primitives_render_handle_badges_reduce_motion_and_notice_overlay
     assert!(init_texts.iter().any(|t| t == "5"));
     assert!(init_texts.iter().any(|t| t == "99+"));
     assert!(init_texts.iter().any(|t| t == "fallback:16"));
-    assert!(init_texts
-        .iter()
-        .any(|t| t == "state:tab=0:search=false:dock=true:clearance=24:pad=(20.0, 20.0)"));
+    assert!(
+        init_texts
+            .iter()
+            .any(|t| t == "state:tab=0:search=false:dock=true:clearance=24:pad=(20.0, 20.0)")
+    );
     assert!(!init_texts.iter().any(|t| t == "SearchBarRow"));
 
     // Verify floating_dock outer wrapper test_id & mobile-aware notice overlay node exist.
@@ -2528,9 +2630,11 @@ fn mobile_shell_primitives_render_handle_badges_reduce_motion_and_notice_overlay
     // Press floating_dock_item ("Downloads") -> switches active tab to 1.
     let downloads_btn = find_a11y_label(&init, "Downloads");
     let after_tab = press_node(&mut core, downloads_btn);
-    assert!(texts_of(&after_tab)
-        .iter()
-        .any(|t| t.starts_with("state:tab=1:")));
+    assert!(
+        texts_of(&after_tab)
+            .iter()
+            .any(|t| t.starts_with("state:tab=1:"))
+    );
 
     // Toggle floating_dock visibility under reduce_motion = true:
     // pointer_events becomes None, opacity drops to 0.0, and translate_y stays 0.0.
@@ -2563,9 +2667,11 @@ fn mobile_shell_primitives_render_handle_badges_reduce_motion_and_notice_overlay
     let notice_batch = press_node(&mut core, find_test_id(&init, "emit-notice"));
     assert!(texts_of(&notice_batch).iter().any(|t| t == "Saved page"));
     let hidden_notice_batch = press_node(&mut core, find_test_id(&init, "toggle-notice-overlay"));
-    assert!(!texts_of(&hidden_notice_batch)
-        .iter()
-        .any(|t| t == "Saved page"));
+    assert!(
+        !texts_of(&hidden_notice_batch)
+            .iter()
+            .any(|t| t == "Saved page")
+    );
 }
 
 #[test]
@@ -2662,7 +2768,104 @@ fn mobile_shell_primitives_apply_android_safe_area_and_scroll_clearance() {
     let init = core.commit().unwrap();
     let texts = texts_of(&init);
     assert!(texts.iter().any(|t| t == "AndroidTitle"));
-    assert!(texts
-        .iter()
-        .any(|t| t == "android:clr=108:or=108:pad=(32.0, 12.0)"));
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "android:clr=108:or=108:pad=(32.0, 12.0)")
+    );
+}
+
+#[test]
+fn keymap_recorder_page_scroll_about_panel_and_sliding_tabs_render_and_interact() {
+    let mut core = setup_core(MemoryStorage::new(), desktop_env(None));
+
+    #[component]
+    fn ExtendedUiApp() -> impl IntoElement {
+        let keymap = DesktopKeymap::with_desktop_defaults();
+        let active_tab = signal("general");
+        let sheet_open = signal(false);
+        let change_count = signal(0usize);
+        let meta = AppMeta {
+            name: "Matcha",
+            version: "1.7.0",
+            tagline: "Cross-platform manga & light novel reader",
+            github_repo: "Summe-rsnow/Matcha",
+            license: "Apache-2.0",
+            brand_mark: |sz| svg_icon(icons::BOOK_OPEN, sz, move || theme().primary).into_element(),
+        };
+
+        view()
+            .flex_1()
+            .gap_3()
+            .child(text(move || format!("changes:{}", change_count.get())))
+            .child(sliding_tab_strip(
+                vec![
+                    TabItem::new("general", "General"),
+                    TabItem::new("about", "About"),
+                ],
+                move || active_tab.get(),
+                move |key| active_tab.set(key),
+            ))
+            .child(page_scroll_body(
+                16.0,
+                24.0,
+                view()
+                    .gap_3()
+                    .child(keymap_settings_card(keymap.clone(), move || {
+                        change_count.update(|n| *n += 1);
+                    }))
+                    .child(about_panel_with_tagline(
+                        meta,
+                        "Reader engine",
+                        || UpdateStatus::Idle,
+                        || {},
+                    )),
+            ))
+            .child(bottom_sheet(
+                move || sheet_open.get(),
+                move |next| sheet_open.set(next),
+                "Filter Sheet",
+                None,
+                0.7,
+                || text("SheetBody"),
+            ))
+    }
+
+    core.mount_root(&Root::of::<ExtendedUiApp>());
+    let init = core.commit().unwrap();
+    let init_texts = texts_of(&init);
+    assert!(init_texts.iter().any(|t| t == "General"));
+    assert!(init_texts.iter().any(|t| t == "About"));
+    assert!(init_texts.iter().any(|t| t == "Matcha"));
+    assert!(init_texts.iter().any(|t| t.contains("v1.7.0")));
+    assert!(init_texts.iter().any(|t| t == "Reader engine"));
+    assert!(
+        init_texts
+            .iter()
+            .any(|t| t == "桌面快捷键" || t == "Desktop Shortcuts")
+    );
+
+    // Click the search.focus recorder button, press Ctrl+K on capture_host to rebind, and verify UI update.
+    let search_pill = find_a11y_label(&init, "Ctrl+F");
+    let capture_host = parent_map(&init)[&search_pill];
+    let rec_batch = press_node(&mut core, search_pill);
+    assert!(
+        texts_of(&rec_batch)
+            .iter()
+            .any(|t| t == "请按下快捷键，Esc 取消" || t == "Press keys (Esc to cancel)")
+    );
+
+    let mut ev = nsh_core::KeyEvent::default();
+    ev.key = "k".into();
+    ev.code = "KeyK".into();
+    ev.modifiers.ctrl = true;
+    assert!(
+        core.component_event(capture_host, EventKind::KeyDown, &EventPayload::Key(ev)),
+        "expected KeyDown to be handled by keymap capture_host"
+    );
+    core.run_component_tasks();
+    let after_rebind = core.commit().unwrap_or_default();
+    let rebind_texts = texts_of(&after_rebind);
+    assert!(rebind_texts.iter().any(|t| t == "changes:1"));
+    assert!(rebind_texts.iter().any(|t| t == "K"));
 }
