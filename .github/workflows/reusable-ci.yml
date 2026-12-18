@@ -89,10 +89,14 @@ jobs:
           if (Select-String -Path Cargo.toml -Pattern '^[ \t]*(bento|mochi)\s*=\s*\{[^}]*\bpath\s*=' -Quiet) {
             throw "Uncommented local path dependency for bento/mochi found in Cargo.toml"
           }
-          if (Get-ChildItem -Path src -Recurse -Filter *.rs | Select-String -Pattern 'rgb\(0x' -Quiet) {
+          $rgbHits = Get-ChildItem -Path src -Recurse -Filter *.rs | Select-String -Pattern 'rgb\(0x' -CaseSensitive
+          if ($rgbHits) {
+            $rgbHits | ForEach-Object { Write-Error $_.ToString() }
             throw "Raw rgb(0x...) literal found in src/"
           }
-          if (Get-ChildItem -Path src -Recurse -Filter *.rs | Select-String -SimpleMatch '#[allow(unused_imports)]' -Quiet) {
+          $unusedHits = Get-ChildItem -Path src -Recurse -Filter *.rs | Select-String -SimpleMatch '#[allow(unused_imports)]'
+          if ($unusedHits) {
+            $unusedHits | ForEach-Object { Write-Error $_.ToString() }
             throw "#[allow(unused_imports)] found in src/"
           }
 
