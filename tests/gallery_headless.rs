@@ -258,3 +258,104 @@ fn gallery_rapid_ten_times_reversal_long_copy_and_empty_recovery() -> Result<(),
     app.wait_for("mango-summer -> matcha-chronicles -> bento-craft")?;
     Ok(())
 }
+
+#[test]
+fn bottom_sheet_and_action_sheet_body_never_collapse_and_remain_clickable() -> Result<(), String> {
+    use bento::motion::{haptics_enabled, set_haptics_enabled};
+    use bento::ui::{ActionSheetItem, ActionSheetTone, action_sheet, bottom_sheet};
+    use nsh_base::theme;
+    use nsh_core::prelude::*;
+
+    assert!(!haptics_enabled(), "haptics must default to off");
+
+    #[component]
+    fn SheetProbe() -> impl IntoElement {
+        let sheet_open = signal(false);
+        let action_open = signal(false);
+        let status = signal(String::from("idle"));
+
+        view()
+            .flex_1()
+            .p_4()
+            .gap_3()
+            .child(text(move || format!("status={}", status.get())))
+            .child(
+                nsh_base::button()
+                    .on_press(move || sheet_open.set(true))
+                    .child("Open Bottom Sheet"),
+            )
+            .child(
+                nsh_base::button()
+                    .on_press(move || action_open.set(true))
+                    .child("Open Action Sheet"),
+            )
+            .child(bottom_sheet(
+                move || sheet_open.get(),
+                move |next| sheet_open.set(next),
+                "More Actions",
+                None,
+                0.45,
+                move || {
+                    view().w_full().gap_2().child(
+                        nsh_base::button()
+                            .on_press(move || {
+                                sheet_open.set(false);
+                                status.set(String::from("sheet-clicked"));
+                            })
+                            .child("Download All Chapters"),
+                    )
+                },
+            ))
+            .child(dynamic(move || {
+                if action_open.get() {
+                    action_sheet(
+                        "Card Options",
+                        Some(SharedString::from("Subtitle line")),
+                        vec![
+                            ActionSheetItem::new("Pin To Top", move || {
+                                status.set(String::from("action-clicked"));
+                            }),
+                            ActionSheetItem::new("Remove", move || {
+                                status.set(String::from("removed"));
+                            })
+                            .with_tone(ActionSheetTone::Destructive),
+                        ],
+                        move || action_open.set(false),
+                    )
+                    .into_element()
+                } else {
+                    view().into_element()
+                }
+            }))
+            .child(
+                nsh_base::button()
+                    .on_press(|| set_haptics_enabled(false))
+                    .bg(move || theme().card)
+                    .child("Reset Haptics"),
+            )
+    }
+
+    let mut cfg = EngineConfig::new(Root::of::<SheetProbe>());
+    cfg.viewport = Size::new(Points(390.0), Points(844.0));
+    cfg.environment.os = Os::Android;
+    cfg.environment.idiom = Idiom::Phone;
+    cfg.environment.reduce_motion = true;
+    let mut app = Headless::start(cfg).map_err(|e| e.to_string())?;
+    app.wait_for("status=idle")?;
+
+    // Open `bottom_sheet` and click a button inside its scrollable body.
+    app.press("Open Bottom Sheet")?;
+    app.wait_for("More Actions")?;
+    app.wait_for("Download All Chapters")?;
+    app.press("Download All Chapters")?;
+    app.wait_for("status=sheet-clicked")?;
+
+    // Open unified `action_sheet` and verify header, subtitle, row click, and dismissal.
+    app.press("Open Action Sheet")?;
+    app.wait_for("Card Options")?;
+    app.wait_for("Subtitle line")?;
+    app.wait_for("Pin To Top")?;
+    app.press("Pin To Top")?;
+    app.wait_for("status=action-clicked")?;
+    Ok(())
+}

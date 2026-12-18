@@ -192,6 +192,7 @@ pub fn close_behavior_picker(
 }
 
 fn accent_chip(
+    id: impl AsRef<str>,
     active: impl Fn() -> bool + Copy + 'static,
     dot_color: impl IntoReactive<AdaptiveColor>,
     label: impl IntoReactive<SharedString>,
@@ -200,6 +201,7 @@ fn accent_chip(
     let label = label.into_reactive();
     let a11y_label = label.clone().map(Some);
     let btn = base_button()
+        .test_id(id.as_ref())
         .on_press(on_press)
         .selected(active)
         .accessibility_label(a11y_label)
@@ -289,6 +291,7 @@ pub fn accent_color_picker(
 
     let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5();
     chips = chips.child(accent_chip(
+        "accent-chip-system",
         move || current().trim().eq_ignore_ascii_case("system"),
         move || try_system_accent_color().unwrap_or_else(|| theme().primary),
         move || SharedString::from(i18n::tr(bento_locale(), CopyKey::AccentSystem)),
@@ -300,6 +303,7 @@ pub fn accent_color_picker(
     ));
     if let Some(default_color) = default_dot_color {
         chips = chips.child(accent_chip(
+            "accent-chip-default",
             move || {
                 let cur = current();
                 let trimmed = cur.trim();
@@ -318,6 +322,7 @@ pub fn accent_color_picker(
         let pid = preset.id;
         let dot_color = AdaptiveColor::from(Hsla::parse_hex(preset.hex).unwrap_or_default());
         chips = chips.child(accent_chip(
+            format!("accent-chip-{pid}"),
             move || current().trim().eq_ignore_ascii_case(pid),
             dot_color,
             move || {

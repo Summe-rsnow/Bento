@@ -4,6 +4,8 @@
 //! Legacy constants in `bento::ui` (`MOTION_INSTANT_MS`, `MOTION_FAST_MS`,
 //! `MOTION_BASE_MS`, `MOTION_SLOW_MS`) remain unchanged for backward compatibility.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use nsh_core::prelude::*;
 use nsh_core::{LayoutAnimation, LayoutCurve, LayoutTransition};
 use serde::{Deserialize, Serialize};
@@ -196,10 +198,44 @@ pub fn is_reduced_motion() -> bool {
 }
 
 /// Reactively returns `true` when progressive glass materials (`GlassEffect`) may be
-/// rendered; falls back to `false` whenever [`is_reduced_motion()`] is active so callers
-/// render high-contrast translucent solid backgrounds instead.
+/// rendered; falls back to `false` on Android (where `Backdrop` software `Picture`
+/// capture interferes with native Stretch `EdgeEffect` overscroll) and whenever
+/// [`is_reduced_motion()`] is active.
 pub fn is_glass_enabled() -> bool {
-    !is_reduced_motion()
+    !cfg!(target_os = "android") && !is_reduced_motion()
+}
+
+static HAPTICS_ENABLED: AtomicBool = AtomicBool::new(false);
+
+#[derive(Default, Clone, Copy)]
+struct AppHapticsEnabled(bool);
+
+/// Enables or disables optional UI/reader haptics globally (defaults to `false` on mobile).
+pub fn set_haptics_enabled(enabled: bool) {
+    HAPTICS_ENABLED.store(enabled, Ordering::Relaxed);
+    if let Some(sig) = try_global::<AppHapticsEnabled>() {
+        sig.set(AppHapticsEnabled(enabled));
+    }
+}
+
+/// Returns whether UI/reader haptics are enabled (defaults to `false`).
+pub fn haptics_enabled() -> bool {
+    if let Some(sig) = try_global::<AppHapticsEnabled>() {
+        return sig.get().0;
+    }
+    HAPTICS_ENABLED.load(Ordering::Relaxed)
+}
+
+/// Reads whether haptics are enabled without creating a reactive subscription.
+pub fn haptics_enabled_untracked() -> bool {
+    HAPTICS_ENABLED.load(Ordering::Relaxed)
+}
+
+/// Triggers haptic feedback only when [`haptics_enabled()`] is `true`.
+pub fn trigger_haptic(kind: nsh_core::Haptic) {
+    if haptics_enabled_untracked() {
+        haptic(kind);
+    }
 }
 
 /// Returns `glass` when [`is_glass_enabled()`] is true, or `GlassEffect::None` otherwise.

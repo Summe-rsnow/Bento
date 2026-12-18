@@ -152,7 +152,7 @@ pub fn floating_dock_item(
     base_button()
         .on_press(move || {
             if is_mobile_platform() {
-                haptic(nsh_core::Haptic::Selection);
+                crate::motion::trigger_haptic(nsh_core::Haptic::Selection);
             }
             on_press();
         })
@@ -254,7 +254,7 @@ pub fn floating_dock(
                     if is_glass_enabled() {
                         theme().card.opacity(0.86)
                     } else {
-                        theme().card
+                        theme().card.opacity(0.96)
                     }
                 })
                 .style_when(is_glass_enabled, |s| {

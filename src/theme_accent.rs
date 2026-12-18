@@ -193,22 +193,25 @@ pub fn build_tokens_from_adaptive(
     let light_neutral = light_seed.s < 0.22;
     let dark_neutral = dark_seed.s < 0.22;
     let light_bg_s = if light_neutral {
-        (light_seed.s * 0.70).min(0.16)
+        0.0
     } else {
-        (light_seed.s * 0.30).clamp(0.12, 0.24)
+        (light_seed.s * 0.02).clamp(0.0, 0.012)
+    };
+    let light_surface_s = if light_neutral {
+        (light_seed.s * 0.20).min(0.03)
+    } else {
+        (light_seed.s * 0.06).clamp(0.02, 0.05)
     };
     let dark_bg_s = if dark_neutral {
-        (dark_seed.s * 0.65).min(0.14)
+        (dark_seed.s * 0.20).min(0.03)
     } else {
-        (dark_seed.s * 0.24).clamp(0.10, 0.18)
+        (dark_seed.s * 0.08).clamp(0.02, 0.06)
     };
 
-    // Light mode derivations (subtle hue-tinted surfaces + high-contrast primary)
-    let light_background = light_seed
-        .saturation((light_bg_s * 0.75).min(0.18))
-        .lightness(0.976);
+    // Light mode derivations (crisp neutral white background & cards + vivid primary accent)
+    let light_background = light_seed.saturation(light_bg_s).lightness(0.992);
     let light_foreground = light_seed
-        .saturation((light_bg_s * 0.45).min(0.10))
+        .saturation((light_surface_s * 0.5).min(0.03))
         .lightness(0.12);
     let light_card = Hsla {
         h: light_seed.h,
@@ -217,25 +220,25 @@ pub fn build_tokens_from_adaptive(
         a: 1.0,
     };
     let light_popover = light_card;
-    let light_secondary = light_seed.saturation(light_bg_s).lightness(0.93);
+    let light_secondary = light_seed.saturation(light_surface_s).lightness(0.94);
     let light_muted = light_seed
-        .saturation((light_bg_s * 0.88).min(0.22))
-        .lightness(0.95);
+        .saturation((light_surface_s * 0.85).min(0.045))
+        .lightness(0.96);
     let light_muted_fg = light_seed
-        .saturation((light_bg_s * 0.48).min(0.12))
+        .saturation((light_surface_s * 0.6).min(0.04))
         .lightness(0.32);
     let light_border = light_seed
-        .saturation((light_bg_s * 0.82).min(0.20))
-        .lightness(0.88);
+        .saturation((light_surface_s * 1.1).min(0.055))
+        .lightness(0.89);
     let light_input = light_seed
-        .saturation((light_bg_s * 0.85).min(0.21))
-        .lightness(0.80);
+        .saturation((light_surface_s * 1.15).min(0.06))
+        .lightness(0.82);
     let light_sidebar = light_seed
-        .saturation((light_bg_s * 0.92).min(0.24))
-        .lightness(0.95);
+        .saturation((light_surface_s * 0.90).min(0.05))
+        .lightness(0.965);
     let light_reader_canvas = light_seed
-        .saturation((light_bg_s * 0.80).min(0.20))
-        .lightness(0.955);
+        .saturation((light_surface_s * 0.80).min(0.04))
+        .lightness(0.975);
     let light_reader_overlay = Hsla {
         h: light_seed.h,
         s: 0.0,
@@ -539,6 +542,14 @@ mod tests {
             assert!(tokens.color("primary").is_some());
             assert!(tokens.color("ring").is_some());
             assert!(tokens.color("accent").is_some());
+            let bg = tokens.color("background").unwrap();
+            assert!(
+                bg.light.s <= 0.02 && bg.light.l >= 0.99,
+                "preset {} light background should remain neutral white, got s={}, l={}",
+                preset.id,
+                bg.light.s,
+                bg.light.l
+            );
         }
         let custom = build_tokens_with_accent(base, "#e11d48").expect("custom hex builds");
         validate_theme_keys(&custom).expect("custom hex has all required keys");
