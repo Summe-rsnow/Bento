@@ -1,11 +1,13 @@
 //! Bento: shared Native Shell (NSH) UI component library and desktop shell
 //! infrastructure for Wonton, Sundae, Ramen, and companion desktop tools.
 
+#[cfg(feature = "autostart")]
 pub mod autostart;
 pub mod drag_list;
 pub mod format;
 pub mod hotkey;
 pub mod i18n;
+#[cfg(feature = "keymap")]
 pub mod keymap;
 pub mod motion;
 pub mod notifications;
@@ -17,6 +19,7 @@ pub mod theme_accent;
 pub mod ui;
 pub mod updater;
 
+#[cfg(feature = "autostart")]
 pub use autostart::{has_silent_launch_arg, is_silent_launch, AutoStartConfig, AUTOSTART_SILENT_ARG};
 pub use format::sanitize_filename_segment;
 pub use i18n::{

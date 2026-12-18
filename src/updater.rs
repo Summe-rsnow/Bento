@@ -317,6 +317,7 @@ fn evaluate_release_response_localized(
 
 /// Checks GitHub Releases for a newer version of `meta`, optionally via `proxy_url`
 /// (e.g. `Some("http://127.0.0.1:7890".to_owned())`), without blocking the UI thread.
+#[cfg(feature = "updater")]
 pub async fn check_latest_release(
     meta: AppMeta,
     proxy_url: Option<String>,
@@ -336,6 +337,7 @@ pub async fn check_latest_release(
 /// lifecycle across apps using custom status getters and setters.
 ///
 /// Returns `true` if a check was started, or `false` if one is already in flight.
+#[cfg(feature = "updater")]
 pub fn run_update_check(
     meta: AppMeta,
     proxy_url: Option<String>,
@@ -357,6 +359,7 @@ pub fn run_update_check(
 /// directly in a `Signal<UpdateStatus>`.
 ///
 /// Returns `true` if a check was started, or `false` if one is already in flight.
+#[cfg(feature = "updater")]
 pub fn trigger_update_check(
     status: Signal<UpdateStatus>,
     meta: AppMeta,
@@ -370,6 +373,7 @@ pub fn trigger_update_check(
     )
 }
 
+#[cfg(feature = "updater")]
 fn fetch_release_blocking(
     url: &str,
     user_agent: &str,

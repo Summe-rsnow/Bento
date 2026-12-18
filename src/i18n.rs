@@ -181,6 +181,10 @@ fn format_template(locale: BentoLocale, key: &'static str, args: &[(&str, &str)]
     BENTO_LOCALES.tf(locale, key, args)
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum CopyKey {
     // Shell & title bar
@@ -323,14 +327,26 @@ pub(crate) fn close_behavior_label(locale: BentoLocale, behavior: CloseBehavior)
     lookup(locale, key)
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 pub(crate) fn about_app(locale: BentoLocale, app_name: &str) -> String {
     format_template(locale, "AboutApp", &[("app_name", app_name)])
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 pub(crate) fn about_update_available(locale: BentoLocale, version: &str) -> String {
     format_template(locale, "AboutUpdateAvailable", &[("version", version)])
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 pub(crate) fn about_app_version(locale: BentoLocale, app_name: &str, version: &str) -> String {
     format_template(
         locale,
@@ -339,14 +355,26 @@ pub(crate) fn about_app_version(locale: BentoLocale, app_name: &str, version: &s
     )
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 pub(crate) fn close_dialog_title(locale: BentoLocale, app_name: &str) -> String {
     format_template(locale, "CloseDialogTitle", &[("app_name", app_name)])
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 pub(crate) fn close_dialog_exit_desc(locale: BentoLocale, app_name: &str) -> String {
     format_template(locale, "CloseDialogExitDesc", &[("app_name", app_name)])
 }
 
+#[cfg_attr(
+    not(all(feature = "desktop", feature = "tray", feature = "autostart")),
+    allow(dead_code)
+)]
 pub(crate) fn autostart_error(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
     let err_s = err.to_string();
     format_template(locale, "AutostartError", &[("err", &err_s)])
@@ -401,16 +429,19 @@ pub(crate) fn err_github_http(locale: BentoLocale, status: u16) -> String {
     format_template(locale, "ErrGithubHttp", &[("status", &s)])
 }
 
+#[cfg(feature = "updater")]
 pub(crate) fn err_invalid_proxy(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
     let err_s = err.to_string();
     format_template(locale, "ErrInvalidProxy", &[("err", &err_s)])
 }
 
+#[cfg(feature = "updater")]
 pub(crate) fn err_read_response(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
     let err_s = err.to_string();
     format_template(locale, "ErrReadResponse", &[("err", &err_s)])
 }
 
+#[cfg(feature = "updater")]
 pub(crate) fn err_check_request(locale: BentoLocale, err: &dyn std::fmt::Display) -> String {
     let err_s = err.to_string();
     format_template(locale, "ErrCheckRequest", &[("err", &err_s)])

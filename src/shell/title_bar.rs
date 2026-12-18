@@ -3,14 +3,16 @@
 use nsh_base::{button as base_button, theme};
 use nsh_core::element::desktop::title_bar;
 use nsh_core::prelude::*;
-use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "autostart")]
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
-use crate::i18n::{self, bento_locale, BentoLocale, CopyKey};
+use crate::i18n::{self, bento_locale, CopyKey};
 use crate::motion::{effective_duration_for, effective_scale, MotionToken, PRESS_SCALE};
+use crate::shell::ThemeMode;
+#[cfg(feature = "autostart")]
+use crate::ui::toggle_switch_labeled;
 use crate::ui::{
-    focus_ring, icon_action_with_tip, icons, segmented_icon_reactive, toggle_switch_labeled,
-    toolbar_separator, IconKind,
+    focus_ring, icon_action_with_tip, icons, segmented_icon_reactive, toolbar_separator, IconKind,
 };
 
 /// Builds a draggable hidden-title-bar frame reserving native window-button insets.
@@ -152,60 +154,6 @@ pub fn about_icon_button(
         }))
 }
 
-/// User-selected color scheme (`system`, `light`, or `dark`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ThemeMode {
-    #[default]
-    System,
-    Light,
-    Dark,
-}
-
-impl ThemeMode {
-    /// Parses a persisted string key (`"light"`, `"dark"`, or `"system"`) into [`ThemeMode`].
-    pub fn from_key(raw: &str) -> Self {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "light" => Self::Light,
-            "dark" => Self::Dark,
-            _ => Self::System,
-        }
-    }
-
-    /// Stable lowercase key used when persisting [`ThemeMode`] in preferences.
-    pub fn as_key(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::Light => "light",
-            Self::Dark => "dark",
-        }
-    }
-
-    /// Converts this preference to NSH's [`Appearance`].
-    pub fn to_appearance(self) -> Appearance {
-        match self {
-            Self::System => Appearance::System,
-            Self::Light => Appearance::Light,
-            Self::Dark => Appearance::Dark,
-        }
-    }
-
-    /// Applies this color scheme to the active NSH surface.
-    pub fn apply(self) {
-        set_color_scheme(self.to_appearance());
-    }
-
-    /// Human-readable label in the active [`BentoLocale`] used for tooltips and accessibility.
-    pub fn label(self) -> &'static str {
-        self.localized_label(crate::i18n::bento_locale_untracked())
-    }
-
-    /// Human-readable label in `locale`.
-    pub fn localized_label(self, locale: BentoLocale) -> &'static str {
-        i18n::theme_mode_label(locale, self)
-    }
-}
-
 /// Standard 3-segment appearance switcher (`System` / `Light` / `Dark`).
 pub fn theme_mode_segmented(
     current: impl Fn() -> ThemeMode + Copy + 'static,
@@ -260,6 +208,7 @@ pub fn title_bar_right_with_theme(
 
 /// Renders the standard non-draggable title-bar `开机自启` toggle switch wired to the global
 /// [`crate::autostart::init_autostart`] controller.
+#[cfg(feature = "autostart")]
 pub fn title_bar_autostart_toggle() -> impl IntoElement {
     let autostart_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::AutostartLabel));
     view()

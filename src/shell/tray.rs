@@ -3,56 +3,13 @@
 use nsh_base::theme;
 use nsh_core::element::desktop::{quit, MenuItem, WindowRef};
 use nsh_core::prelude::*;
-use serde::{Deserialize, Serialize};
 
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
-use crate::i18n::{self, bento_locale, BentoLocale, CopyKey};
+use crate::i18n::{self, bento_locale, CopyKey};
+use crate::shell::CloseBehavior;
 use crate::ui::{action, checkbox_labeled, modal_dialog, radio_option_labeled, ButtonKind};
 
 use super::window::{bind_reopen_handler, flush_registered_window_placement};
-
-/// Action taken when the user clicks the main window's close button.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CloseBehavior {
-    /// Prompt the user each time (default).
-    #[default]
-    Ask,
-    /// Hide the main window to the system tray.
-    Tray,
-    /// Quit the application cleanly.
-    Exit,
-}
-
-impl CloseBehavior {
-    /// Parses a persisted string key (`"tray"`, `"exit"`/`"quit"`, or `"ask"`) into [`CloseBehavior`].
-    pub fn from_key(raw: &str) -> Self {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "tray" => Self::Tray,
-            "exit" | "quit" => Self::Exit,
-            _ => Self::Ask,
-        }
-    }
-
-    /// Stable lowercase key used when persisting [`CloseBehavior`] in preferences.
-    pub fn as_key(self) -> &'static str {
-        match self {
-            Self::Ask => "ask",
-            Self::Tray => "tray",
-            Self::Exit => "exit",
-        }
-    }
-
-    /// Human-readable label in the active [`BentoLocale`] for tray menus and settings.
-    pub fn label(self) -> &'static str {
-        self.localized_label(crate::i18n::bento_locale_untracked())
-    }
-
-    /// Human-readable label in `locale`.
-    pub fn localized_label(self, locale: BentoLocale) -> &'static str {
-        i18n::close_behavior_label(locale, self)
-    }
-}
 
 /// Installs the standard close-button handler on `window` and ensures `on_reopen`
 /// restores and focuses `window` when relaunched via `singleInstance`.

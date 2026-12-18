@@ -4,9 +4,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use nsh_core::desktop::Shortcut;
-use nsh_core::element::desktop::{
-    register_global_shortcut, unregister_global_shortcut, WindowRef,
-};
+#[cfg(feature = "desktop")]
+use nsh_core::element::desktop::WindowRef;
+use nsh_core::element::desktop::{register_global_shortcut, unregister_global_shortcut};
 use nsh_core::platform::Os;
 use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -188,6 +188,7 @@ pub fn bind_global_hotkey(
 
 /// Shows, restores, and focuses `window`, or hides it when it is already visible, focused,
 /// and not minimized.
+#[cfg(feature = "desktop")]
 pub fn toggle_window_visibility(window: &WindowRef) {
     let state = untracked(|| window.state());
     if let Some(st) = state

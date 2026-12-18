@@ -12,8 +12,6 @@ use nsh_core::element::desktop::{current_window, on_reopen, window, Window, Wind
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 
-use crate::autostart::is_silent_launch;
-
 /// Default `Storage` key used by [`remember_window_placement`].
 pub const DEFAULT_WINDOW_PLACEMENT_KEY: &str = "bento.window.placement.v1";
 
@@ -257,7 +255,14 @@ fn resolve_start_hidden(explicit: Option<bool>) -> bool {
     {
         return forced;
     }
-    is_silent_launch()
+    #[cfg(feature = "autostart")]
+    {
+        crate::autostart::is_silent_launch()
+    }
+    #[cfg(not(feature = "autostart"))]
+    {
+        false
+    }
 }
 
 fn desktop_window_attributes(
