@@ -8,11 +8,17 @@ use nsh_base::{button as base_button, theme};
 use nsh_core::element::IntoProp;
 use nsh_core::prelude::*;
 
-use crate::motion::{effective_duration, effective_duration_for, is_reduced_motion, MotionToken};
+use crate::motion::{
+    effective_duration, effective_duration_for, effective_glass, effective_scale,
+    is_glass_enabled, is_reduced_motion, MotionToken, PRESS_ICON_SCALE,
+};
 use crate::responsive::effective_safe_insets;
 use crate::ui::{color, focus_ring, svg_icon};
 
 use super::{is_mobile_platform, NoticeCenter, NoticePosition};
+
+/// Standard mobile top-bar touch target (`44pt`).
+pub const MOBILE_TOP_BAR_ICON_SIZE: f32 = 44.0;
 
 /// 44pt+ circular touch-target icon button for mobile headers and toolbars.
 ///
@@ -25,35 +31,51 @@ pub fn mobile_touch_icon<M>(
     active: impl Fn() -> bool + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
+    mobile_touch_icon_spinning(icon_svg, a11y_label, active, || false, on_press)
+}
+
+/// Variant of [`mobile_touch_icon`] with a reactive `spinning` busy state (`animate_spin`
+/// gated by `!is_reduced_motion()`) and unified `44pt` circular hit area.
+pub fn mobile_touch_icon_spinning<M>(
+    icon_svg: &'static str,
+    a11y_label: impl IntoProp<Option<SharedString>, M>,
+    active: impl Fn() -> bool + Copy + 'static,
+    spinning: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
     base_button()
         .on_press(on_press)
         .selected(active)
+        .busy(spinning)
         .accessibility_label(a11y_label)
-        .w(px(44.0))
-        .h(px(44.0))
+        .w(px(MOBILE_TOP_BAR_ICON_SIZE))
+        .h(px(MOBILE_TOP_BAR_ICON_SIZE))
         .rounded_full()
         .items_center()
         .justify_center()
         .style_when(active, |s| s.bg(move || theme().accent))
         .active(|s| {
-            s.bg(move || theme().muted).scale(move || {
-                if is_reduced_motion() {
-                    1.0_f32
-                } else {
-                    0.95_f32
-                }
-            })
+            s.bg(move || theme().muted)
+                .scale(move || effective_scale(PRESS_ICON_SCALE))
         })
-        .transition_colors()
+        .transition()
+        .ease_out()
         .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
-        .child(svg_icon(icon_svg, 19.0, move || {
-            if active() {
-                theme().primary
-            } else {
-                theme().foreground
-            }
-        }))
+        .child(
+            view()
+                .size(px(19.0))
+                .items_center()
+                .justify_center()
+                .style_when(move || spinning() && !is_reduced_motion(), |s| s.animate_spin())
+                .child(svg_icon(icon_svg, 19.0, move || {
+                    if active() {
+                        theme().primary
+                    } else {
+                        theme().foreground
+                    }
+                })),
+        )
 }
 
 fn build_mobile_top_bar(
@@ -81,6 +103,7 @@ fn build_mobile_top_bar(
                     view()
                         .flex_1()
                         .min_w(px(0.0))
+                        .overflow_hidden()
                         .flex_row()
                         .items_center()
                         .gap_2()
@@ -124,7 +147,12 @@ pub fn floating_dock_item(
     let label = label.into_reactive();
     let a11y_label = label.clone().map(Some);
     base_button()
-        .on_press(on_press)
+        .on_press(move || {
+            if is_mobile_platform() {
+                haptic(nsh_core::Haptic::Selection);
+            }
+            on_press();
+        })
         .selected(active)
         .accessibility_label(a11y_label)
         .min_w(px(62.0))
@@ -136,16 +164,9 @@ pub fn floating_dock_item(
         .justify_center()
         .gap_0p5()
         .style_when(active, |s| s.bg(move || theme().accent))
-        .active(|s| {
-            s.scale(move || {
-                if is_reduced_motion() {
-                    1.0_f32
-                } else {
-                    0.96_f32
-                }
-            })
-        })
-        .transition_colors()
+        .active(|s| s.scale(move || effective_scale(0.96)))
+        .transition()
+        .ease_out()
         .duration(move || effective_duration_for(MotionToken::Hover))
         .focus_visible(focus_ring)
         .child(
@@ -226,7 +247,16 @@ pub fn floating_dock(
                 .gap_1()
                 .p_1p5()
                 .rounded_full()
-                .bg(move || theme().card)
+                .bg(move || {
+                    if is_glass_enabled() {
+                        theme().card.opacity(0.86)
+                    } else {
+                        theme().card
+                    }
+                })
+                .style_when(is_glass_enabled, |s| {
+                    s.glass_effect(effective_glass(nsh_core::GlassEffect::Regular.interactive()))
+                })
                 .border_1()
                 .border_color(move || theme().border)
                 .shadow_lg()
@@ -249,6 +279,65 @@ pub fn floating_dock(
                 .duration(move || effective_duration(200.0))
                 .children(content.into_elements()),
         )
+}
+
+/// Hysteresis scroll tracker for [`floating_dock`] auto-hide, preventing micro-jitter
+/// on small finger tremors (`hide_delta = 20pt`, `show_delta = 10pt`, `top_pin_y = 24pt`).
+#[derive(Debug, Clone, Copy)]
+pub struct DockScrollTracker {
+    last_y: f32,
+    acc_delta: f32,
+    visible: bool,
+}
+
+impl Default for DockScrollTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DockScrollTracker {
+    pub const fn new() -> Self {
+        Self {
+            last_y: 0.0,
+            acc_delta: 0.0,
+            visible: true,
+        }
+    }
+
+    pub const fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    /// Feeds the current scroll `offset_y` (in points) and returns the updated dock visibility.
+    pub fn update(&mut self, offset_y: f32) -> bool {
+        if offset_y <= 24.0 {
+            self.last_y = offset_y.max(0.0);
+            self.acc_delta = 0.0;
+            self.visible = true;
+            return true;
+        }
+        let dy = offset_y - self.last_y;
+        self.last_y = offset_y;
+        if (dy > 0.0 && self.acc_delta < 0.0) || (dy < 0.0 && self.acc_delta > 0.0) {
+            self.acc_delta = 0.0;
+        }
+        self.acc_delta += dy;
+        if self.visible && self.acc_delta >= 20.0 {
+            self.visible = false;
+            self.acc_delta = 0.0;
+        } else if !self.visible && self.acc_delta <= -10.0 {
+            self.visible = true;
+            self.acc_delta = 0.0;
+        }
+        self.visible
+    }
+
+    pub fn reset(&mut self) {
+        self.last_y = 0.0;
+        self.acc_delta = 0.0;
+        self.visible = true;
+    }
 }
 
 /// Wraps [`NoticeCenter::overlay`] with mobile safe-area clearance matching the active

@@ -39,14 +39,16 @@ pub use menu::{
 };
 pub use nav::{
     bottom_nav_item, filter_chip, filter_chip_with_count, sidebar_nav_item,
-    sidebar_nav_item_reactive,
+    sidebar_nav_item_reactive, sliding_tab_strip, TabItem,
 };
 pub use progress::{progress_bar, progress_bar_indeterminate, progress_bar_labeled};
 pub use settings::{
     accent_color_picker, close_behavior_picker, close_behavior_radio_group,
     close_behavior_selector, section_title_with_icon, setting_row, setting_row_action,
 };
-pub use sheet::{action_sheet, ActionSheetItem, ActionSheetTone};
+pub use sheet::{
+    action_sheet, adaptive_popover_or_sheet, bottom_sheet, ActionSheetItem, ActionSheetTone,
+};
 pub use surface::{
     async_state_shell, async_state_shell_with_stale, card, card_interactive, confirm_dialog,
     divider, empty_state, empty_state_with_action, form_field, form_field_with_feedback,

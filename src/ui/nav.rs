@@ -6,8 +6,8 @@ use nsh_core::prelude::*;
 use super::icons::{self, svg_icon};
 use super::{focus_ring, radius_tier, RadiusTier};
 use crate::motion::{
-    effective_duration_for, effective_scale, is_reduced_motion, MotionToken, PRESS_ICON_SCALE,
-    PRESS_SCALE,
+    effective_duration_for, effective_scale, is_reduced_motion, selection_spring, MotionToken,
+    PRESS_ICON_SCALE, PRESS_SCALE,
 };
 
 /// A desktop sidebar navigation item with icon, label, and optional reactive count badge.
@@ -302,4 +302,147 @@ pub fn bottom_nav_item(
                     }
                 }),
         )
+}
+
+/// Tab descriptor for [`sliding_tab_strip`].
+#[derive(Clone)]
+pub struct TabItem<K: Clone + PartialEq + 'static> {
+    pub key: K,
+    pub label: Reactive<SharedString>,
+}
+
+impl<K: Clone + PartialEq + 'static> TabItem<K> {
+    pub fn new(key: K, label: impl IntoReactive<SharedString>) -> Self {
+        Self {
+            key,
+            label: label.into_reactive(),
+        }
+    }
+}
+
+/// Horizontal tab / segmented pill strip with a compositor-driven sliding pill indicator
+/// (`selection_spring`), horizontal `fadingEdgeLength`, and instant `is_reduced_motion()` fallback.
+pub fn sliding_tab_strip<K: Clone + PartialEq + 'static>(
+    items: Vec<TabItem<K>>,
+    active: impl Fn() -> K + Copy + 'static,
+    on_select: impl Fn(K) + Copy + 'static,
+) -> impl IntoElement {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let item_layouts: Rc<RefCell<Vec<(f32, f32)>>> =
+        Rc::new(RefCell::new(vec![(0.0, 0.0); items.len()]));
+    let pill_x = animated_value(0.0);
+    let pill_w = signal(0.0_f32);
+    let has_measured = stored(false);
+    let keys: Vec<K> = items.iter().map(|i| i.key.clone()).collect();
+
+    {
+        let item_layouts = Rc::clone(&item_layouts);
+        let keys = keys.clone();
+        let pill_x = pill_x.clone();
+        effect(move || {
+            let cur = active();
+            let Some(idx) = keys.iter().position(|k| k == &cur) else {
+                return;
+            };
+            let (x, w) = item_layouts
+                .borrow()
+                .get(idx)
+                .copied()
+                .unwrap_or((0.0, 0.0));
+            if w <= 0.0 {
+                return;
+            }
+            pill_w.set(w);
+            if is_reduced_motion() || !has_measured.get() {
+                pill_x.set(x);
+            } else {
+                pill_x.spring(x, selection_spring(None));
+            }
+        });
+    }
+
+    let mut row = view()
+        .relative()
+        .flex_row()
+        .items_center()
+        .gap(px(2.0))
+        .p(px(2.0))
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().muted)
+        .child(
+            view()
+                .pointer_events(PointerEvents::None)
+                .absolute()
+                .top(px(2.0))
+                .bottom(px(2.0))
+                .left_0()
+                .w(move || px(pill_w.get()))
+                .rounded(move || px(super::concentric_radius(theme().radius.0, 2.0)))
+                .bg(move || theme().accent)
+                .transition()
+                .ease_in_out()
+                .duration(move || effective_duration_for(MotionToken::Selection))
+                .bind_translate_x(&pill_x),
+        );
+
+    for (idx, item) in items.into_iter().enumerate() {
+        let key_sel = item.key.clone();
+        let key_press = item.key.clone();
+        let key_text = item.key.clone();
+        let layouts_ref = Rc::clone(&item_layouts);
+        let px_ref = pill_x.clone();
+        row = row.child(
+            button()
+                .on_press(move || on_select(key_press.clone()))
+                .selected(move || active() == key_sel)
+                .on_layout(move |bounds: &Bounds<Points>| {
+                    let x = bounds.origin.x.0;
+                    let w = bounds.size.width.0;
+                    if let Some(slot) = layouts_ref.borrow_mut().get_mut(idx) {
+                        *slot = (x, w);
+                    }
+                    if untracked(active) == key_text && w > 0.0 {
+                        pill_w.set(w);
+                        if !has_measured.get() || untracked(is_reduced_motion) {
+                            px_ref.set(x);
+                            has_measured.replace(true);
+                        } else {
+                            px_ref.spring(x, selection_spring(None));
+                        }
+                    }
+                })
+                .h(px(26.0))
+                .px_3()
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .rounded(move || px(super::concentric_radius(theme().radius.0, 2.0)))
+                .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
+                .transition_transform()
+                .duration(move || effective_duration_for(MotionToken::Press))
+                .focus_visible(focus_ring)
+                .child(
+                    text(item.label)
+                        .text_xs()
+                        .style_with(move |s| {
+                            if active() == item.key {
+                                s.font_weight(FontWeight::MEDIUM)
+                                    .text_color(move || theme().accent_foreground)
+                            } else {
+                                s.text_color(move || theme().muted_foreground)
+                            }
+                        }),
+                ),
+        );
+    }
+
+    scroll()
+        .horizontal()
+        .scrollbar(false)
+        .fading_edge_length(|| nsh_core::FadingEdge::both(px(12.0)))
+        .child(row)
 }
