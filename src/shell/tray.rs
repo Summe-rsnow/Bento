@@ -4,6 +4,7 @@ use nsh_base::theme;
 use nsh_core::element::desktop::{MenuItem, WindowRef, quit};
 use nsh_core::prelude::*;
 
+#[cfg(feature = "autostart")]
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
 use crate::i18n::{self, CopyKey, bento_locale};
 use crate::shell::CloseBehavior;
@@ -66,6 +67,7 @@ pub fn autostart_menu_item(enabled: bool, on_toggle: impl Fn(bool) + 'static) ->
 }
 
 /// Builds a checkable system tray menu item wired to the global [`crate::autostart::init_autostart`] controller.
+#[cfg(feature = "autostart")]
 pub fn autostart_tray_item() -> MenuItem {
     autostart_menu_item(autostart_enabled(), set_autostart_enabled)
 }
