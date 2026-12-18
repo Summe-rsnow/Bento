@@ -8,7 +8,7 @@
 mod gallery;
 
 use bento::motion::{is_reduced_motion, set_simulated_reduce_motion};
-use bento::shell::{set_bento_locale, BentoLocale};
+use bento::shell::{BentoLocale, set_bento_locale};
 use nsh_core::platform::{Idiom, Os};
 use nsh_engine::{EngineConfig, Points, Root, Size};
 use nsh_testing::Headless;
@@ -23,7 +23,8 @@ fn start_gallery(reduce_motion_os: bool) -> Result<Headless, String> {
 }
 
 #[test]
-fn gallery_flow1_workbench_search_filters_menu_busy_error_and_theme_locale_switch() -> Result<(), String> {
+fn gallery_flow1_workbench_search_filters_menu_busy_error_and_theme_locale_switch()
+-> Result<(), String> {
     let mut app = start_gallery(false)?;
     app.wait_for("Bento Gallery")?;
 
@@ -90,7 +91,10 @@ fn gallery_flow2_settings_validation_hotkey_confirm_and_focus_restore() -> Resul
     app.wait_for("格式错误：至少 3 个字符且不能包含空格")?;
     app.clear("label:服务节点标识")?;
     app.type_text("label:服务节点标识", "mirror-ok")?;
-    app.wait_for_gone("格式错误：至少 3 个字符且不能包含空格", std::time::Duration::from_secs(2))?;
+    app.wait_for_gone(
+        "格式错误：至少 3 个字符且不能包含空格",
+        std::time::Duration::from_secs(2),
+    )?;
 
     // Safe non-F11 hotkey preset switch.
     app.press("Ctrl+Shift+Space")?;
@@ -152,7 +156,12 @@ fn gallery_flow3_reader_mobile_shared_cover_dock_and_action_sheet() -> Result<()
     // Return to grid and verify global locale & reduced-motion helpers compile/link cleanly.
     app.press("返回网格")?;
     app.wait_for("书架封面网格")?;
-    let _ = (is_reduced_motion, set_simulated_reduce_motion, set_bento_locale, BentoLocale::ZhCn);
+    let _ = (
+        is_reduced_motion,
+        set_simulated_reduce_motion,
+        set_bento_locale,
+        BentoLocale::ZhCn,
+    );
     Ok(())
 }
 
@@ -168,15 +177,19 @@ fn gallery_desktop_keymap_ime_modal_isolation_and_conflict_rebind() -> Result<()
     // Ctrl+, navigates via Global Keymap directly to Flow 2 (Settings).
     app.press_key("ctrl+,")?;
     app.wait_for("外观与主题色")?;
-    assert!(app
-        .screen()
-        .shows("NSH 0.9.0 · default · motion · cmd:app.settings"));
+    assert!(
+        app.screen()
+            .shows("NSH 0.9.0 · default · motion · cmd:app.settings")
+    );
 
     // Focused input typing & IME composition do not get hijacked (When::Auto).
     app.clear("label:服务节点标识")?;
     app.compose("label:服务节点标识", "测试节点")?;
     app.type_text("label:服务节点标识", "-01")?;
-    app.wait_for_gone("格式错误：至少 3 个字符且不能包含空格", std::time::Duration::from_secs(2))?;
+    app.wait_for_gone(
+        "格式错误：至少 3 个字符且不能包含空格",
+        std::time::Duration::from_secs(2),
+    )?;
 
     // Modal isolation: while confirm_dialog is open, background Alt+Left does NOT leave Settings.
     app.press("id:gallery-open-confirm")?;
@@ -227,7 +240,10 @@ fn gallery_rapid_ten_times_reversal_long_copy_and_empty_recovery() -> Result<(),
         app.press("减弱动画: 开")?;
         app.wait_for("减弱动画: 关")?;
     }
-    assert!(app.screen().shows("NSH 0.9.0 · default · motion · cmd:none"));
+    assert!(
+        app.screen()
+            .shows("NSH 0.9.0 · default · motion · cmd:none")
+    );
 
     // 10x rapid dock toggle & K02 queue reorder in Flow 3.
     app.press("3. 阅读与移动")?;

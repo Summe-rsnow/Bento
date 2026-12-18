@@ -6,13 +6,13 @@ use nsh_core::prelude::*;
 
 #[cfg(feature = "autostart")]
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
-use crate::i18n::{self, bento_locale, CopyKey};
-use crate::motion::{effective_duration_for, effective_scale, MotionToken, PRESS_SCALE};
+use crate::i18n::{self, CopyKey, bento_locale};
+use crate::motion::{MotionToken, PRESS_SCALE, effective_duration_for, effective_scale};
 use crate::shell::ThemeMode;
 #[cfg(feature = "autostart")]
 use crate::ui::toggle_switch_labeled;
 use crate::ui::{
-    focus_ring, icon_action_with_tip, icons, segmented_icon_reactive, toolbar_separator, IconKind,
+    IconKind, focus_ring, icon_action_with_tip, icons, segmented_icon_reactive, toolbar_separator,
 };
 
 /// Builds a draggable hidden-title-bar frame reserving native window-button insets.
@@ -32,8 +32,22 @@ pub fn title_bar_shell(
         .pr(move || px(title_bar().right.0 + 16.0))
         .border_b_1()
         .border_color(move || theme().border)
-        .child(view().flex_shrink_0().flex_row().items_center().gap_2().child(left))
-        .child(view().flex_1().min_w(px(0.0)).flex_row().items_center().child(center))
+        .child(
+            view()
+                .flex_shrink_0()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(left),
+        )
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_row()
+                .items_center()
+                .child(center),
+        )
         .child(
             view()
                 .window_drag(false)
@@ -142,16 +156,19 @@ pub fn about_icon_button(
             || false,
             on_press,
         ))
-        .child(when(move || available_version().is_some(), || {
-            view()
-                .absolute()
-                .top(px(-2.0))
-                .right(px(-2.0))
-                .w(px(8.0))
-                .h(px(8.0))
-                .rounded_full()
-                .bg(move || theme().primary)
-        }))
+        .child(when(
+            move || available_version().is_some(),
+            || {
+                view()
+                    .absolute()
+                    .top(px(-2.0))
+                    .right(px(-2.0))
+                    .w(px(8.0))
+                    .h(px(8.0))
+                    .rounded_full()
+                    .bg(move || theme().primary)
+            },
+        ))
 }
 
 /// Standard 3-segment appearance switcher (`System` / `Light` / `Dark`).
@@ -210,7 +227,8 @@ pub fn title_bar_right_with_theme(
 /// [`crate::autostart::init_autostart`] controller.
 #[cfg(feature = "autostart")]
 pub fn title_bar_autostart_toggle() -> impl IntoElement {
-    let autostart_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::AutostartLabel));
+    let autostart_label =
+        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::AutostartLabel));
     view()
         .window_drag(false)
         .flex_shrink_0()

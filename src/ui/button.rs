@@ -5,10 +5,10 @@ use nsh_core::element::IntoTooltip;
 use nsh_core::prelude::*;
 
 use super::icons::{self, svg_icon};
-use super::{color, concentric_radius, focus_ring, radius_tier, RadiusTier};
+use super::{RadiusTier, color, concentric_radius, focus_ring, radius_tier};
 use crate::motion::{
-    effective_duration_for, effective_scale, is_reduced_motion, MotionToken, PRESS_ICON_SCALE,
-    PRESS_SCALE, TOOLTIP_INTENT_DELAY_MS,
+    MotionToken, PRESS_ICON_SCALE, PRESS_SCALE, TOOLTIP_INTENT_DELAY_MS, effective_duration_for,
+    effective_scale, is_reduced_motion,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -330,12 +330,36 @@ pub fn hint_tooltip(label: impl IntoReactive<SharedString>) -> impl IntoTooltip 
         .transition_all()
         .duration(move || effective_duration_for(MotionToken::OverlayExit))
         .starting_style(|s| {
-            s.opacity(move || if is_reduced_motion() { 1.0_f32 } else { 0.0_f32 })
-                .scale(move || if is_reduced_motion() { 1.0_f32 } else { 0.96_f32 })
+            s.opacity(move || {
+                if is_reduced_motion() {
+                    1.0_f32
+                } else {
+                    0.0_f32
+                }
+            })
+            .scale(move || {
+                if is_reduced_motion() {
+                    1.0_f32
+                } else {
+                    0.96_f32
+                }
+            })
         })
         .ending_style(|s| {
-            s.opacity(move || if is_reduced_motion() { 1.0_f32 } else { 0.0_f32 })
-                .scale(move || if is_reduced_motion() { 1.0_f32 } else { 0.96_f32 })
+            s.opacity(move || {
+                if is_reduced_motion() {
+                    1.0_f32
+                } else {
+                    0.0_f32
+                }
+            })
+            .scale(move || {
+                if is_reduced_motion() {
+                    1.0_f32
+                } else {
+                    0.96_f32
+                }
+            })
         })
         .child(
             view()
@@ -425,7 +449,10 @@ pub fn icon_action_spinning_with_tip<M>(
             .size(px(icon_size))
             .items_center()
             .justify_center()
-            .style_when(move || spinning() && !is_reduced_motion(), |s| s.animate_spin())
+            .style_when(
+                move || spinning() && !is_reduced_motion(),
+                |s| s.animate_spin(),
+            )
             .child(svg_icon(markup, icon_size, color_fn))
     };
     let base = base_button()
@@ -461,7 +488,10 @@ pub fn icon_action_spinning_with_tip<M>(
             .border_1()
             .border_color(move || theme().border)
             .bg(move || theme().background)
-            .hover(|s| s.bg(move || theme().accent).border_color(move || theme().ring))
+            .hover(|s| {
+                s.bg(move || theme().accent)
+                    .border_color(move || theme().ring)
+            })
             .active(|s| s.bg(move || theme().muted))
             .child(render_icon(|| theme().foreground)),
         IconKind::ToolbarDanger => base
@@ -478,7 +508,10 @@ pub fn icon_action_spinning_with_tip<M>(
             .border_1()
             .border_color(move || theme().border)
             .bg(move || theme().secondary)
-            .hover(|s| s.bg(move || theme().accent).border_color(move || theme().ring))
+            .hover(|s| {
+                s.bg(move || theme().accent)
+                    .border_color(move || theme().ring)
+            })
             .active(|s| s.bg(move || theme().muted))
             .child(render_icon(|| theme().foreground)),
         IconKind::Subtle => base
@@ -517,34 +550,31 @@ pub fn segmented_icon_reactive(
 ) -> impl IntoElement {
     let label = label.into_reactive();
     let a11y_label = label.clone().map(Some);
-    view()
-        .flex_shrink_0()
-        .tooltip(hint_tooltip(label))
-        .child(
-            base_button()
-                .on_press(on_press)
-                .selected(active)
-                .accessibility_label(a11y_label)
-                .w(px(26.0))
-                .h(px(24.0))
-                .items_center()
-                .justify_center()
-                .rounded(move || px(concentric_radius(theme().radius.0, 2.0)))
-                .style_when(active, |s| s.bg(move || theme().accent))
-                .hover(|s| s.bg(move || theme().secondary))
-                .active(|s| s.scale(move || effective_scale(PRESS_ICON_SCALE)))
-                .transition()
-                .ease_in_out()
-                .duration(move || effective_duration_for(MotionToken::Selection))
-                .focus_visible(focus_ring)
-                .child(svg_icon(markup, 14.0, move || {
-                    if active() {
-                        theme().accent_foreground
-                    } else {
-                        theme().muted_foreground
-                    }
-                })),
-        )
+    view().flex_shrink_0().tooltip(hint_tooltip(label)).child(
+        base_button()
+            .on_press(on_press)
+            .selected(active)
+            .accessibility_label(a11y_label)
+            .w(px(26.0))
+            .h(px(24.0))
+            .items_center()
+            .justify_center()
+            .rounded(move || px(concentric_radius(theme().radius.0, 2.0)))
+            .style_when(active, |s| s.bg(move || theme().accent))
+            .hover(|s| s.bg(move || theme().secondary))
+            .active(|s| s.scale(move || effective_scale(PRESS_ICON_SCALE)))
+            .transition()
+            .ease_in_out()
+            .duration(move || effective_duration_for(MotionToken::Selection))
+            .focus_visible(focus_ring)
+            .child(svg_icon(markup, 14.0, move || {
+                if active() {
+                    theme().accent_foreground
+                } else {
+                    theme().muted_foreground
+                }
+            })),
+    )
 }
 
 /// Pill container for text-based segmented controls, matching `theme_mode_segmented`.
@@ -602,18 +632,14 @@ pub fn segmented_text_item_disabled(
         .duration(move || effective_duration_for(MotionToken::Selection))
         .focus_visible(focus_ring)
         .disabled_style(|s| s.opacity(0.45))
-        .child(
-            text(label)
-                .text_xs()
-                .style_with(move |s| {
-                    if active() {
-                        s.font_weight(FontWeight::MEDIUM)
-                            .text_color(move || theme().accent_foreground)
-                    } else {
-                        s.text_color(move || theme().muted_foreground)
-                    }
-                }),
-        )
+        .child(text(label).text_xs().style_with(move |s| {
+            if active() {
+                s.font_weight(FontWeight::MEDIUM)
+                    .text_color(move || theme().accent_foreground)
+            } else {
+                s.text_color(move || theme().muted_foreground)
+            }
+        }))
 }
 
 /// An inline external hyperlink with underline, external indicator, and `H` color hover (zero shift).

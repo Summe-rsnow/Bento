@@ -7,7 +7,7 @@
 //! `theme.json`.
 
 use nsh_core::color::Hsla;
-use nsh_core::element::{accent_color, set_font_scale, set_tokens, try_os, AdaptiveColor, Tokens};
+use nsh_core::element::{AdaptiveColor, Tokens, accent_color, set_font_scale, set_tokens, try_os};
 use nsh_core::prelude::effect;
 
 /// Canonical 31 semantic color keys required in every Bento-compatible `theme.json`.
@@ -55,7 +55,10 @@ pub fn validate_theme_keys(tokens: &Tokens) -> Result<(), String> {
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(format!("missing required theme keys: {}", missing.join(", ")))
+        Err(format!(
+            "missing required theme keys: {}",
+            missing.join(", ")
+        ))
     }
 }
 
@@ -131,7 +134,12 @@ pub fn try_system_accent_color() -> Option<AdaptiveColor> {
 /// for Android 13+ Material You wallpaper theming; `"default"` on desktop to preserve
 /// each app's signature brand palette).
 pub fn default_accent_for_platform() -> &'static str {
-    if try_os().is_some_and(|o| matches!(o, nsh_core::platform::Os::Android | nsh_core::platform::Os::Ios)) {
+    if try_os().is_some_and(|o| {
+        matches!(
+            o,
+            nsh_core::platform::Os::Android | nsh_core::platform::Os::Ios
+        )
+    }) {
         "system"
     } else {
         "default"
@@ -348,19 +356,37 @@ pub fn build_tokens_from_adaptive(
         .lightness(0.17);
 
     // Full surface & neutral ramp
-    tokens.set_color("background", AdaptiveColor::new(light_background, dark_background));
-    tokens.set_color("foreground", AdaptiveColor::new(light_foreground, dark_foreground));
+    tokens.set_color(
+        "background",
+        AdaptiveColor::new(light_background, dark_background),
+    );
+    tokens.set_color(
+        "foreground",
+        AdaptiveColor::new(light_foreground, dark_foreground),
+    );
     tokens.set_color("card", AdaptiveColor::new(light_card, dark_card));
-    tokens.set_color("card-foreground", AdaptiveColor::new(light_foreground, dark_foreground));
+    tokens.set_color(
+        "card-foreground",
+        AdaptiveColor::new(light_foreground, dark_foreground),
+    );
     tokens.set_color("popover", AdaptiveColor::new(light_popover, dark_popover));
-    tokens.set_color("popover-foreground", AdaptiveColor::new(light_foreground, dark_foreground));
-    tokens.set_color("secondary", AdaptiveColor::new(light_secondary, dark_secondary));
+    tokens.set_color(
+        "popover-foreground",
+        AdaptiveColor::new(light_foreground, dark_foreground),
+    );
+    tokens.set_color(
+        "secondary",
+        AdaptiveColor::new(light_secondary, dark_secondary),
+    );
     tokens.set_color(
         "secondary-foreground",
         AdaptiveColor::new(light_foreground, dark_foreground),
     );
     tokens.set_color("muted", AdaptiveColor::new(light_muted, dark_muted));
-    tokens.set_color("muted-foreground", AdaptiveColor::new(light_muted_fg, dark_muted_fg));
+    tokens.set_color(
+        "muted-foreground",
+        AdaptiveColor::new(light_muted_fg, dark_muted_fg),
+    );
     tokens.set_color("border", AdaptiveColor::new(light_border, dark_border));
     tokens.set_color("input", AdaptiveColor::new(light_input, dark_input));
     tokens.set_color("sidebar", AdaptiveColor::new(light_sidebar, dark_sidebar));
@@ -396,7 +422,10 @@ pub fn build_tokens_from_adaptive(
 
     // Optional app-specific surface tokens (terminal & reader) when present in base theme.json
     if tokens.color("terminal").is_some() {
-        tokens.set_color("terminal", AdaptiveColor::new(light_muted, dark_reader_canvas));
+        tokens.set_color(
+            "terminal",
+            AdaptiveColor::new(light_muted, dark_reader_canvas),
+        );
     }
     if tokens.color("terminal-foreground").is_some() {
         tokens.set_color(
@@ -476,10 +505,7 @@ pub fn apply_accent_theme(base_theme_json: &str, accent_setting: &str) -> Result
 
 /// Reactively binds `accent()` (e.g. `"system"`, `"default"`, preset id, or `#RRGGBB`) and OS
 /// `accent_color()` changes (Material You / Windows / macOS) to `set_tokens` under the current owner.
-pub fn bind_accent_theme(
-    base_theme_json: &'static str,
-    accent: impl Fn() -> String + 'static,
-) {
+pub fn bind_accent_theme(base_theme_json: &'static str, accent: impl Fn() -> String + 'static) {
     effect(move || {
         let setting = accent();
         if setting.trim().eq_ignore_ascii_case("system") {
@@ -599,7 +625,8 @@ mod tests {
     #[test]
     fn six_themes_and_accent_presets_satisfy_key_parity_and_wcag_contrast() {
         // 1. Default Bento / Ramen / Sundae / Wonton / Baozi / Mango shared base palette
-        let default_tokens = build_tokens_with_accent(crate::DEFAULT_THEME_JSON, "default").unwrap();
+        let default_tokens =
+            build_tokens_with_accent(crate::DEFAULT_THEME_JSON, "default").unwrap();
         assert_theme_parity_and_contrast("bento-default", &default_tokens);
 
         // 2. Matcha-style green theme palette (verified against Matcha's 31 base keys)
@@ -618,14 +645,7 @@ mod tests {
 
         // 4. Custom #RRGGBB accents + extreme neon/pastel/dark/graphite WCAG checks
         for custom_hex in [
-            "#e11d48",
-            "#16803c",
-            "#334155",
-            "#00ff66",
-            "#facc15",
-            "#ff00aa",
-            "#f5d0fe",
-            "#1e1b4b",
+            "#e11d48", "#16803c", "#334155", "#00ff66", "#facc15", "#ff00aa", "#f5d0fe", "#1e1b4b",
             "#3f3f46",
         ] {
             let tokens = build_tokens_with_accent(crate::DEFAULT_THEME_JSON, custom_hex).unwrap();

@@ -8,20 +8,22 @@ use std::sync::Arc;
 
 use bento::hotkey::{HotkeyBinding, HotkeyStatus};
 use bento::keymap::{
-    actions as keymap_actions, bind_desktop_keymap, DesktopKeymap, KeymapRebindError,
+    DesktopKeymap, KeymapRebindError, actions as keymap_actions, bind_desktop_keymap,
 };
 use bento::motion::{
-    is_reduced_motion, set_simulated_reduce_motion, shared_element_transition,
-    simulated_reduce_motion, trigger_layout_animation, MotionToken,
+    MotionToken, is_reduced_motion, set_simulated_reduce_motion, shared_element_transition,
+    simulated_reduce_motion, trigger_layout_animation,
 };
 use bento::shell::{
-    bento_locale, desktop_window_with_options, floating_dock, floating_dock_item,
-    mobile_aware_notice_overlay, mobile_top_bar, mobile_touch_icon, set_bento_locale,
-    title_bar_brand, title_bar_right_with_theme, title_bar_shell, BentoLocale, CloseBehavior,
-    DesktopWindowOptions, NoticeCenter, ThemeMode,
+    BentoLocale, CloseBehavior, DesktopWindowOptions, NoticeCenter, ThemeMode, bento_locale,
+    desktop_window_with_options, floating_dock, floating_dock_item, mobile_aware_notice_overlay,
+    mobile_top_bar, mobile_touch_icon, set_bento_locale, title_bar_brand,
+    title_bar_right_with_theme, title_bar_shell,
 };
 use bento::theme_accent::apply_accent_theme;
 use bento::ui::{
+    ActionSheetItem, ActionSheetTone, BorderRole, ButtonKind, ControlDensity,
+    DEFAULT_HOTKEY_PRESETS, IconKind, RadiusTier, SurfaceRole, TextRole, ValueTone,
     accent_color_picker, action, action_busy, action_lg, action_sheet, action_sm,
     async_state_shell, bento_brand_mark, border_color, bottom_nav_item, card, card_interactive,
     checkbox_labeled, close_behavior_picker, close_behavior_radio_group, close_behavior_selector,
@@ -29,14 +31,13 @@ use bento::ui::{
     filter_chip_with_count, focus_ring, form_field_with_feedback, hotkey_editor_with_presets,
     hotkey_keycaps, icon_action_disabled, icon_action_spinning_with_tip, icons, meta_row,
     progress_bar, progress_bar_indeterminate, progress_modal_content, progress_modal_dialog,
-    search_input_with_busy, section_header, section_title_with_icon, segmented_text_group,
-    segmented_text_item, setting_row, setting_row_action, sidebar_nav_item_reactive, skeleton_bar,
-    skeleton_block, slider_with_readout, status_badge, styled_menu, styled_menu_item,
-    styled_menu_item_checked, styled_menu_item_with_shortcut, styled_menu_separator,
-    styled_popover, svg_icon_by_name, table_header_bar, table_header_cell, table_row_shell,
-    tag_input, text_color_role, text_field_reactive, textarea_reactive, toggle_switch_labeled,
-    ActionSheetItem, ActionSheetTone, BorderRole, ButtonKind, ControlDensity, IconKind, RadiusTier,
-    SurfaceRole, TextRole, ValueTone, DEFAULT_HOTKEY_PRESETS, radius_tier, surface_color,
+    radius_tier, search_input_with_busy, section_header, section_title_with_icon,
+    segmented_text_group, segmented_text_item, setting_row, setting_row_action,
+    sidebar_nav_item_reactive, skeleton_bar, skeleton_block, slider_with_readout, status_badge,
+    styled_menu, styled_menu_item, styled_menu_item_checked, styled_menu_item_with_shortcut,
+    styled_menu_separator, styled_popover, surface_color, svg_icon_by_name, table_header_bar,
+    table_header_cell, table_row_shell, tag_input, text_color_role, text_field_reactive,
+    textarea_reactive, toggle_switch_labeled,
 };
 use bento::{AppMeta, DEFAULT_THEME_JSON};
 use nsh_base::{button as base_button, theme};
@@ -166,12 +167,60 @@ impl GalleryState {
 
 fn fixture_rows() -> Vec<FixtureRow> {
     let templates = [
-        ("ripgrep", "cli", "已就绪", "Ready", ValueTone::Ok, 2_480, "main"),
-        ("fd-find", "cli", "更新中", "Updating", ValueTone::Info, 1_920, "extras"),
-        ("zig-toolchain", "sdk", "校验警告", "Warn", ValueTone::Warn, 48_120, "versions"),
-        ("broken-manifest", "plugin", "校验失败", "Error", ValueTone::Bad, 640, "extras"),
-        ("rust-analyzer", "lsp", "空闲", "Idle", ValueTone::Neutral, 34_560, "main"),
-        ("ffmpeg-full", "media", "已就绪", "Ready", ValueTone::Ok, 92_400, "extras"),
+        (
+            "ripgrep",
+            "cli",
+            "已就绪",
+            "Ready",
+            ValueTone::Ok,
+            2_480,
+            "main",
+        ),
+        (
+            "fd-find",
+            "cli",
+            "更新中",
+            "Updating",
+            ValueTone::Info,
+            1_920,
+            "extras",
+        ),
+        (
+            "zig-toolchain",
+            "sdk",
+            "校验警告",
+            "Warn",
+            ValueTone::Warn,
+            48_120,
+            "versions",
+        ),
+        (
+            "broken-manifest",
+            "plugin",
+            "校验失败",
+            "Error",
+            ValueTone::Bad,
+            640,
+            "extras",
+        ),
+        (
+            "rust-analyzer",
+            "lsp",
+            "空闲",
+            "Idle",
+            ValueTone::Neutral,
+            34_560,
+            "main",
+        ),
+        (
+            "ffmpeg-full",
+            "media",
+            "已就绪",
+            "Ready",
+            ValueTone::Ok,
+            92_400,
+            "extras",
+        ),
     ];
     (0..24_u32)
         .map(|i| {
@@ -353,35 +402,31 @@ fn global_control_bar(state: GalleryState) -> impl IntoElement {
                                     move || state.sim_state.set(SimState::Error),
                                 )),
                         )
-                        .child(
-                            action_sm(
-                                ButtonKind::Secondary,
-                                move || {
-                                    if is_reduced_motion() {
-                                        SharedString::from(loc("减弱动画: 开", "Reduced: On"))
-                                    } else {
-                                        SharedString::from(loc("减弱动画: 关", "Reduced: Off"))
-                                    }
-                                },
-                                move || {
-                                    let next = !simulated_reduce_motion();
-                                    set_simulated_reduce_motion(next);
-                                },
-                            ),
-                        )
-                        .child(
-                            action_sm(
-                                ButtonKind::Ghost,
-                                move || {
-                                    if state.long_copy.get() {
-                                        SharedString::from(loc("长文案: 开", "Long Copy: On"))
-                                    } else {
-                                        SharedString::from(loc("长文案: 关", "Long Copy: Off"))
-                                    }
-                                },
-                                move || state.long_copy.update(|v| *v = !*v),
-                            ),
-                        ),
+                        .child(action_sm(
+                            ButtonKind::Secondary,
+                            move || {
+                                if is_reduced_motion() {
+                                    SharedString::from(loc("减弱动画: 开", "Reduced: On"))
+                                } else {
+                                    SharedString::from(loc("减弱动画: 关", "Reduced: Off"))
+                                }
+                            },
+                            move || {
+                                let next = !simulated_reduce_motion();
+                                set_simulated_reduce_motion(next);
+                            },
+                        ))
+                        .child(action_sm(
+                            ButtonKind::Ghost,
+                            move || {
+                                if state.long_copy.get() {
+                                    SharedString::from(loc("长文案: 开", "Long Copy: On"))
+                                } else {
+                                    SharedString::from(loc("长文案: 关", "Long Copy: Off"))
+                                }
+                            },
+                            move || state.long_copy.update(|v| *v = !*v),
+                        )),
                 ),
         )
         .child(
@@ -470,17 +515,20 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
         .items_center()
         .gap_2()
         .child(
-            view().flex_1().min_w(px(180.0)).child(search_input_with_busy(
-                move || state.search_query.get(),
-                move || loc("筛选条目名称…", "Filter packages…").to_owned(),
-                move || SharedString::from(loc("搜索工作台条目", "Search workbench items")),
-                move || state.sim_state.get() == SimState::Busy,
-                move |next| state.search_query.set(next.to_owned()),
-                move |_| {
-                    NoticeCenter::global().notify_info(loc("已应用筛选", "Filter submitted"));
-                },
-                move || state.search_query.set(String::new()),
-            )),
+            view()
+                .flex_1()
+                .min_w(px(180.0))
+                .child(search_input_with_busy(
+                    move || state.search_query.get(),
+                    move || loc("筛选条目名称…", "Filter packages…").to_owned(),
+                    move || SharedString::from(loc("搜索工作台条目", "Search workbench items")),
+                    move || state.sim_state.get() == SimState::Busy,
+                    move |next| state.search_query.set(next.to_owned()),
+                    move |_| {
+                        NoticeCenter::global().notify_info(loc("已应用筛选", "Filter submitted"));
+                    },
+                    move || state.search_query.set(String::new()),
+                )),
         )
         .child(filter_chip_with_count(
             move || state.active_bucket.get().is_none(),
@@ -589,7 +637,10 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
             icons::TRASH,
             "Remove selected",
             move || state.selected_row_id.get().is_none(),
-            move || NoticeCenter::global().notify_warn(loc("已触发低强调破坏图标", "Danger icon pressed")),
+            move || {
+                NoticeCenter::global()
+                    .notify_warn(loc("已触发低强调破坏图标", "Danger icon pressed"))
+            },
         ))
         .child(action_busy(
             ButtonKind::Primary,
@@ -608,41 +659,40 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
         ));
 
     let table_header = table_header_bar()
-        .child(
-            view().flex_1().child(table_header_cell(
-                move || {
-                    if state.long_copy.get() {
-                        SharedString::from(loc(
-                            "软件包名称 / 仓库源与超长多语言截断校验列",
-                            "Package Name / Repository Source & Overflow Guard Column",
-                        ))
-                    } else {
-                        SharedString::from(loc("名称 / 源", "Package / Bucket"))
-                    }
-                },
-                false,
-            )),
-        )
-        .child(
-            view()
-                .w(px(110.0))
-                .items_center()
-                .child(table_header_cell(move || SharedString::from(loc("状态", "Status")), false)),
-        )
-        .child(
-            view().w(px(96.0)).items_end().child(table_header_cell(
-                move || SharedString::from(loc("体积 (KB)", "Size (KB)")),
-                true,
-            )),
-        );
+        .child(view().flex_1().child(table_header_cell(
+            move || {
+                if state.long_copy.get() {
+                    SharedString::from(loc(
+                        "软件包名称 / 仓库源与超长多语言截断校验列",
+                        "Package Name / Repository Source & Overflow Guard Column",
+                    ))
+                } else {
+                    SharedString::from(loc("名称 / 源", "Package / Bucket"))
+                }
+            },
+            false,
+        )))
+        .child(view().w(px(110.0)).items_center().child(table_header_cell(
+            move || SharedString::from(loc("状态", "Status")),
+            false,
+        )))
+        .child(view().w(px(96.0)).items_end().child(table_header_cell(
+            move || SharedString::from(loc("体积 (KB)", "Size (KB)")),
+            true,
+        )));
 
     let filtered_memo = computed(filtered_rows);
 
     let list_body = async_state_shell(
         move || state.sim_state.get() == SimState::Busy,
         move || {
-            (state.sim_state.get() == SimState::Error)
-                .then(|| loc("模拟仓库索引拉取失败，请重试", "Simulated fetch error; retry to recover").to_owned())
+            (state.sim_state.get() == SimState::Error).then(|| {
+                loc(
+                    "模拟仓库索引拉取失败，请重试",
+                    "Simulated fetch error; retry to recover",
+                )
+                .to_owned()
+            })
         },
         move || state.sim_state.set(SimState::Normal),
         move || {
@@ -652,7 +702,12 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                     empty_state_with_action(
                         icons::SEARCH,
                         move || loc("无匹配条目", "No matching items"),
-                        move || loc("请清空搜索关键字或切换左侧分区", "Clear search query or switch section"),
+                        move || {
+                            loc(
+                                "请清空搜索关键字或切换左侧分区",
+                                "Clear search query or switch section",
+                            )
+                        },
                         Some((
                             move || SharedString::from(loc("重置筛选", "Reset Filters")),
                             move || {
@@ -667,7 +722,8 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                 list(
                     move || filtered_memo.with(|rows| rows.len()),
                     move |at| {
-                        let row_data = move || filtered_memo.with(|rows| rows.get(at.index()).cloned());
+                        let row_data =
+                            move || filtered_memo.with(|rows| rows.get(at.index()).cloned());
                         let is_selected = move || {
                             row_data().is_some_and(|r| state.selected_row_id.get() == Some(r.id))
                         };
@@ -687,7 +743,9 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                                     .child(
                                         text(move || {
                                             row_data()
-                                                .map(|r| format!("#{} {} ({})", r.id, r.name, r.bucket))
+                                                .map(|r| {
+                                                    format!("#{} {} ({})", r.id, r.name, r.bucket)
+                                                })
                                                 .unwrap_or_default()
                                         })
                                         .truncate()
@@ -698,28 +756,25 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                                         text(move || format!("r{}", at.index()))
                                             .text_xs()
                                             .tabular_nums()
-                                            .text_color(move || text_color_role(TextRole::Secondary)),
+                                            .text_color(move || {
+                                                text_color_role(TextRole::Secondary)
+                                            }),
                                     ),
                             )
-                            .child(
-                                view()
-                                    .w(px(110.0))
-                                    .items_center()
-                                    .child(status_badge(
-                                        move || {
-                                            let locale = bento_locale();
-                                            SharedString::from(
-                                                row_data()
-                                                    .map(|r| match locale {
-                                                        BentoLocale::ZhCn => r.status_zh,
-                                                        BentoLocale::EnUs => r.status_en,
-                                                    })
-                                                    .unwrap_or(""),
-                                            )
-                                        },
-                                        move || row_data().map(|r| r.tone).unwrap_or(ValueTone::Neutral),
-                                    )),
-                            )
+                            .child(view().w(px(110.0)).items_center().child(status_badge(
+                                move || {
+                                    let locale = bento_locale();
+                                    SharedString::from(
+                                        row_data()
+                                            .map(|r| match locale {
+                                                BentoLocale::ZhCn => r.status_zh,
+                                                BentoLocale::EnUs => r.status_en,
+                                            })
+                                            .unwrap_or(""),
+                                    )
+                                },
+                                move || row_data().map(|r| r.tone).unwrap_or(ValueTone::Neutral),
+                            )))
                             .child(
                                 view().w(px(96.0)).items_end().child(
                                     text(move || {
@@ -734,7 +789,9 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                             )
                     },
                 )
-                .key_at(move |idx| filtered_memo.with(|rows| rows.get(idx).map(|r| r.id).unwrap_or(0)))
+                .key_at(move |idx| {
+                    filtered_memo.with(|rows| rows.get(idx).map(|r| r.id).unwrap_or(0))
+                })
                 .flex_1()
             })
         },
@@ -757,17 +814,21 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                     view()
                         .gap_1()
                         .child(
-                            view().flex_row().justify_between().items_center().child(
-                                text(move || loc("任务队列进度", "Pipeline Progress"))
-                                    .text_xs()
-                                    .text_color(move || text_color_role(TextRole::Secondary)),
-                            )
-                            .child(
-                                text(move || format!("{:.0}%", state.progress_pct.get()))
-                                    .text_xs()
-                                    .tabular_nums()
-                                    .text_color(move || text_color_role(TextRole::Primary)),
-                            ),
+                            view()
+                                .flex_row()
+                                .justify_between()
+                                .items_center()
+                                .child(
+                                    text(move || loc("任务队列进度", "Pipeline Progress"))
+                                        .text_xs()
+                                        .text_color(move || text_color_role(TextRole::Secondary)),
+                                )
+                                .child(
+                                    text(move || format!("{:.0}%", state.progress_pct.get()))
+                                        .text_xs()
+                                        .tabular_nums()
+                                        .text_color(move || text_color_role(TextRole::Primary)),
+                                ),
                         )
                         .child(when(
                             move || state.sim_state.get() == SimState::Busy,
@@ -778,7 +839,9 @@ fn workbench_flow(state: GalleryState) -> impl IntoElement {
                             move || {
                                 progress_bar(
                                     move || state.progress_pct.get(),
-                                    move || SharedString::from(loc("任务进度", "Pipeline progress")),
+                                    move || {
+                                        SharedString::from(loc("任务进度", "Pipeline progress"))
+                                    },
                                 )
                             },
                         )),
@@ -812,16 +875,20 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
         .p_5()
         .gap_4()
         .max_w(px(760.0))
-        .child(section_title_with_icon(
-            icons::SLIDERS,
-            move || SharedString::from(loc("外观与主题色", "Appearance & Accent")),
-        ))
+        .child(section_title_with_icon(icons::SLIDERS, move || {
+            SharedString::from(loc("外观与主题色", "Appearance & Accent"))
+        }))
         .child(
             card()
                 .gap_3()
                 .child(setting_row(
                     move || SharedString::from(loc("强调色预设与自定义 Hex", "Accent Color")),
-                    move || SharedString::from(loc("实时切换六套预设或输入 #RRGGBB", "Switch 6 presets or custom #RRGGBB")),
+                    move || {
+                        SharedString::from(loc(
+                            "实时切换六套预设或输入 #RRGGBB",
+                            "Switch 6 presets or custom #RRGGBB",
+                        ))
+                    },
                     accent_color_picker(
                         move || state.theme_id.get(),
                         Some(theme().primary),
@@ -830,7 +897,12 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                 ))
                 .child(setting_row(
                     move || SharedString::from(loc("自动后台同步", "Background Sync")),
-                    move || SharedString::from(loc("定时检查并刷新元信息", "Periodically check metadata")),
+                    move || {
+                        SharedString::from(loc(
+                            "定时检查并刷新元信息",
+                            "Periodically check metadata",
+                        ))
+                    },
                     toggle_switch_labeled(
                         move || state.auto_sync.get(),
                         move || SharedString::from(loc("自动后台同步", "Background Sync")),
@@ -840,7 +912,12 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                 ))
                 .child(setting_row(
                     move || SharedString::from(loc("记住关闭选择", "Remember Close Choice")),
-                    move || SharedString::from(loc("展示勾选与半选复选框", "Checkbox & indeterminate states")),
+                    move || {
+                        SharedString::from(loc(
+                            "展示勾选与半选复选框",
+                            "Checkbox & indeterminate states",
+                        ))
+                    },
                     checkbox_labeled(
                         move || state.remember_choice.get(),
                         move || state.indeterminate_choice.get(),
@@ -853,10 +930,9 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                     ),
                 )),
         )
-        .child(section_title_with_icon(
-            icons::SETTINGS,
-            move || SharedString::from(loc("关闭行为与校验", "Close Behavior & Validation")),
-        ))
+        .child(section_title_with_icon(icons::SETTINGS, move || {
+            SharedString::from(loc("关闭行为与校验", "Close Behavior & Validation"))
+        }))
         .child(
             card()
                 .gap_3()
@@ -869,8 +945,18 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                     ),
                 ))
                 .child(setting_row(
-                    move || SharedString::from(loc("自适应选择器 (紧凑密度切换单选)", "Adaptive Close Picker")),
-                    move || SharedString::from(loc("宽屏分段、紧凑密度自动切列表", "Inline wide, list when compact")),
+                    move || {
+                        SharedString::from(loc(
+                            "自适应选择器 (紧凑密度切换单选)",
+                            "Adaptive Close Picker",
+                        ))
+                    },
+                    move || {
+                        SharedString::from(loc(
+                            "宽屏分段、紧凑密度自动切列表",
+                            "Inline wide, list when compact",
+                        ))
+                    },
                     close_behavior_picker(
                         move || state.density.get() == ControlDensity::Compact,
                         move || state.close_behavior.get(),
@@ -882,8 +968,18 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                     move |b| state.close_behavior.set(b),
                 ))
                 .child(form_field_with_feedback(
-                    move || SharedString::from(loc("服务节点标识 (≥3字符且无空格)", "Node Identifier (min 3 chars, no spaces)")),
-                    Some(move || SharedString::from(loc("支持实时错误提示与图标关联", "Live validation error with icon"))),
+                    move || {
+                        SharedString::from(loc(
+                            "服务节点标识 (≥3字符且无空格)",
+                            "Node Identifier (min 3 chars, no spaces)",
+                        ))
+                    },
+                    Some(move || {
+                        SharedString::from(loc(
+                            "支持实时错误提示与图标关联",
+                            "Live validation error with icon",
+                        ))
+                    }),
                     move || {
                         (!name_valid()).then(|| {
                             loc(
@@ -908,7 +1004,10 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                         .gap_2()
                         .child(tag_input(
                             move || state.tags.get(),
-                            move || loc("输入标签回车或逗号添加…", "Add tag with Enter or comma…").to_owned(),
+                            move || {
+                                loc("输入标签回车或逗号添加…", "Add tag with Enter or comma…")
+                                    .to_owned()
+                            },
                             move |next| state.tags.set(next),
                         ))
                         .child(textarea_reactive(
@@ -920,15 +1019,22 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                 ))
                 .child(setting_row_action(
                     move || SharedString::from(loc("查看 Bento 更新页", "Open Bento Repository")),
-                    move || SharedString::from(loc("点击行演示可交互设置项", "Clickable setting row action")),
+                    move || {
+                        SharedString::from(loc(
+                            "点击行演示可交互设置项",
+                            "Clickable setting row action",
+                        ))
+                    },
                     Some(move || SharedString::from("v2.0.0-m3")),
                     move || state.flow.set(GalleryFlow::Workbench),
                 )),
         )
-        .child(section_title_with_icon(
-            icons::KEYBOARD,
-            move || SharedString::from(loc("全局快捷键与桌面 Keymap / 确认弹窗", "Global Hotkey, Keymap & Confirm")),
-        ))
+        .child(section_title_with_icon(icons::KEYBOARD, move || {
+            SharedString::from(loc(
+                "全局快捷键与桌面 Keymap / 确认弹窗",
+                "Global Hotkey, Keymap & Confirm",
+            ))
+        }))
         .child(
             card()
                 .gap_3()
@@ -957,7 +1063,12 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                         .border_t_1()
                         .border_color(move || border_color(BorderRole::Subtle))
                         .child(meta_row(
-                            move || loc("全屏桌面 Keymap (禁用 F11)", "Desktop Fullscreen Keymap (non-F11)"),
+                            move || {
+                                loc(
+                                    "全屏桌面 Keymap (禁用 F11)",
+                                    "Desktop Fullscreen Keymap (non-F11)",
+                                )
+                            },
                             hotkey_keycaps(
                                 state
                                     .keymap
@@ -973,7 +1084,12 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                                 .gap_2()
                                 .child(action_sm(
                                     ButtonKind::Secondary,
-                                    move || SharedString::from(loc("测试冲突改绑", "Test Conflict Rebind")),
+                                    move || {
+                                        SharedString::from(loc(
+                                            "测试冲突改绑",
+                                            "Test Conflict Rebind",
+                                        ))
+                                    },
                                     move || match state
                                         .keymap
                                         .rebind(keymap_actions::SEARCH_FOCUS, "ctrl+,")
@@ -990,7 +1106,9 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                                 ))
                                 .child(action_sm(
                                     ButtonKind::Secondary,
-                                    move || SharedString::from(loc("恢复默认 Keymap", "Reset Keymap")),
+                                    move || {
+                                        SharedString::from(loc("恢复默认 Keymap", "Reset Keymap"))
+                                    },
                                     move || {
                                         state.keymap.reset_all();
                                         state.keymap_feedback.set("reset".to_owned());
@@ -1017,9 +1135,15 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                         .justify_between()
                         .gap_3()
                         .child(
-                            text(move || format!("{} {}", loc("确认结果:", "Last action:"), state.last_confirm_action.get()))
-                                .text_xs()
-                                .text_color(move || text_color_role(TextRole::Secondary)),
+                            text(move || {
+                                format!(
+                                    "{} {}",
+                                    loc("确认结果:", "Last action:"),
+                                    state.last_confirm_action.get()
+                                )
+                            })
+                            .text_xs()
+                            .text_color(move || text_color_role(TextRole::Secondary)),
                         )
                         .child(
                             view()
@@ -1034,7 +1158,9 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                                 .child(external_link_button(
                                     ButtonKind::Secondary,
                                     move || SharedString::from(loc("下载发布版", "Releases")),
-                                    Some(SharedString::from("https://github.com/Summe-rsnow/Bento/releases")),
+                                    Some(SharedString::from(
+                                        "https://github.com/Summe-rsnow/Bento/releases",
+                                    )),
                                 ))
                                 .child(
                                     base_button()
@@ -1048,10 +1174,14 @@ fn settings_flow(state: GalleryState) -> impl IntoElement {
                                         .hover(|s| s.opacity(0.9))
                                         .focus_visible(focus_ring)
                                         .child(
-                                            text(move || loc("重置测试数据…", "Reset Fixture Data…"))
-                                                .text_sm()
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(move || bento::ui::color("destructive-foreground")),
+                                            text(move || {
+                                                loc("重置测试数据…", "Reset Fixture Data…")
+                                            })
+                                            .text_sm()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(move || {
+                                                bento::ui::color("destructive-foreground")
+                                            }),
                                         ),
                                 ),
                         ),
@@ -1152,166 +1282,172 @@ fn reader_mobile_flow(state: GalleryState) -> impl IntoElement {
                 )),
         ))
         .child(
-            scroll()
-                .flex_1()
-                .child(
-                    view()
-                        .p_3()
-                        .pb(px(96.0))
-                        .gap_3()
-                        .child(when(
-                            move || state.sim_state.get() == SimState::Busy,
-                            || {
-                                view()
+            scroll().flex_1().child(
+                view()
+                    .p_3()
+                    .pb(px(96.0))
+                    .gap_3()
+                    .child(when(
+                        move || state.sim_state.get() == SimState::Busy,
+                        || {
+                            view()
+                                .gap_2()
+                                .child(skeleton_block(360.0, 96.0, 12.0))
+                                .child(skeleton_bar(240.0, 14.0))
+                                .child(skeleton_bar(180.0, 12.0))
+                        },
+                    ))
+                    .child(when(
+                        move || state.selected_cover.get().is_none(),
+                        move || {
+                            let grid_items = items.clone();
+                            view().flex_row().flex_wrap().gap_3().children(
+                                grid_items.into_iter().map(|item| {
+                                    let id = item.id;
+                                    let shared_key: Option<Arc<str>> =
+                                        Some(Arc::from(format!("gallery-cover-{id}")));
+                                    let cover = view()
+                                        .w(px(164.0))
+                                        .h(px(96.0))
+                                        .rounded(radius_tier(RadiusTier::Lg))
+                                        .bg(move || surface_color(SurfaceRole::Inset))
+                                        .border_1()
+                                        .border_color(move || border_color(BorderRole::Subtle))
+                                        .items_center()
+                                        .justify_center()
+                                        .shared_element(shared_key)
+                                        .shared_transition(move || shared_element_transition())
+                                        .child(svg_icon_by_name("book-open", 24.0, move || {
+                                            theme().primary
+                                        }));
+
+                                    card_interactive(
+                                        move || state.selected_cover.get() == Some(id),
+                                        move || state.selected_cover.set(Some(id)),
+                                    )
+                                    .test_id(&format!("gallery-cover-card-{id}"))
+                                    .w(px(172.0))
+                                    .p_2()
                                     .gap_2()
-                                    .child(skeleton_block(360.0, 96.0, 12.0))
-                                    .child(skeleton_bar(240.0, 14.0))
-                                    .child(skeleton_bar(180.0, 12.0))
-                            },
-                        ))
-                        .child(when(
-                            move || state.selected_cover.get().is_none(),
-                            move || {
-                                let grid_items = items.clone();
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap_3()
-                                    .children(grid_items.into_iter().map(|item| {
-                                        let id = item.id;
-                                        let shared_key: Option<Arc<str>> =
-                                            Some(Arc::from(format!("gallery-cover-{id}")));
-                                        let cover = view()
-                                            .w(px(164.0))
-                                            .h(px(96.0))
-                                            .rounded(radius_tier(RadiusTier::Lg))
-                                            .bg(move || surface_color(SurfaceRole::Inset))
-                                            .border_1()
-                                            .border_color(move || border_color(BorderRole::Subtle))
-                                            .items_center()
-                                            .justify_center()
-                                            .shared_element(shared_key)
-                                            .shared_transition(move || shared_element_transition())
-                                            .child(svg_icon_by_name(
-                                                "book-open",
-                                                24.0,
-                                                move || theme().primary,
-                                            ));
+                                    .child(cover)
+                                    .child(
+                                        text(move || loc(item.title_zh, item.title_en))
+                                            .text_sm()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .truncate()
+                                            .text_color(move || text_color_role(TextRole::Primary)),
+                                    )
+                                    .child(status_badge(format!("{} ch", item.chapters), item.tone))
+                                    .into_element()
+                                }),
+                            )
+                        },
+                    ))
+                    .child(when(
+                        move || state.selected_cover.get().is_some(),
+                        move || {
+                            let detail_id =
+                                state.selected_cover.get().unwrap_or("matcha-chronicles");
+                            let item = items_for_detail
+                                .iter()
+                                .find(|it| it.id == detail_id)
+                                .cloned()
+                                .unwrap_or_else(|| items_for_detail[0].clone());
+                            let shared_key: Option<Arc<str>> =
+                                Some(Arc::from(format!("gallery-cover-{}", item.id)));
 
-                                        card_interactive(
-                                            move || state.selected_cover.get() == Some(id),
-                                            move || state.selected_cover.set(Some(id)),
-                                        )
-                                        .test_id(&format!("gallery-cover-card-{id}"))
-                                        .w(px(172.0))
-                                        .p_2()
-                                        .gap_2()
-                                        .child(cover)
+                            card()
+                                .gap_3()
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_3()
                                         .child(
-                                            text(move || loc(item.title_zh, item.title_en))
-                                                .text_sm()
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .truncate()
-                                                .text_color(move || text_color_role(TextRole::Primary)),
+                                            view()
+                                                .w(px(88.0))
+                                                .h(px(120.0))
+                                                .rounded(radius_tier(RadiusTier::Lg))
+                                                .bg(move || surface_color(SurfaceRole::Inset))
+                                                .border_1()
+                                                .border_color(move || {
+                                                    border_color(BorderRole::Strong)
+                                                })
+                                                .items_center()
+                                                .justify_center()
+                                                .shared_element(shared_key)
+                                                .shared_transition(move || {
+                                                    shared_element_transition()
+                                                })
+                                                .child(svg_icon_by_name(
+                                                    "book-open",
+                                                    28.0,
+                                                    move || theme().primary,
+                                                )),
                                         )
-                                        .child(status_badge(
-                                            format!("{} ch", item.chapters),
-                                            item.tone,
+                                        .child(
+                                            view()
+                                                .flex_1()
+                                                .gap_1p5()
+                                                .child(
+                                                    text(move || loc(item.title_zh, item.title_en))
+                                                        .text_base()
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(move || {
+                                                            text_color_role(TextRole::Primary)
+                                                        }),
+                                                )
+                                                .child(meta_row(
+                                                    move || loc("作者", "Author"),
+                                                    text(item.author).text_xs().text_color(
+                                                        move || text_color_role(TextRole::Primary),
+                                                    ),
+                                                ))
+                                                .child(meta_row(
+                                                    move || loc("字号", "Font Size"),
+                                                    text(move || {
+                                                        format!("{:.0} pt", state.font_size.get())
+                                                    })
+                                                    .text_xs()
+                                                    .tabular_nums()
+                                                    .text_color(move || {
+                                                        text_color_role(TextRole::Primary)
+                                                    }),
+                                                )),
+                                        ),
+                                )
+                                .child(slider_with_readout(
+                                    move || state.font_size.get(),
+                                    12.0,
+                                    28.0,
+                                    1.0,
+                                    move || SharedString::from(loc("阅读字号", "Reader font size")),
+                                    |v| format!("{v:.0} pt"),
+                                    move |v| state.font_size.set(v),
+                                    move |v| state.font_size.set(v),
+                                ))
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .gap_2()
+                                        .child(action(
+                                            ButtonKind::Secondary,
+                                            move || {
+                                                SharedString::from(loc("返回网格", "Back to Grid"))
+                                            },
+                                            move || state.selected_cover.set(None),
                                         ))
-                                        .into_element()
-                                    }))
-                            },
-                        ))
-                        .child(when(
-                            move || state.selected_cover.get().is_some(),
-                            move || {
-                                let detail_id = state.selected_cover.get().unwrap_or("matcha-chronicles");
-                                let item = items_for_detail
-                                    .iter()
-                                    .find(|it| it.id == detail_id)
-                                    .cloned()
-                                    .unwrap_or_else(|| items_for_detail[0].clone());
-                                let shared_key: Option<Arc<str>> =
-                                    Some(Arc::from(format!("gallery-cover-{}", item.id)));
-
-                                card()
-                                    .gap_3()
-                                    .child(
-                                        view()
-                                            .flex_row()
-                                            .items_center()
-                                            .gap_3()
-                                            .child(
-                                                view()
-                                                    .w(px(88.0))
-                                                    .h(px(120.0))
-                                                    .rounded(radius_tier(RadiusTier::Lg))
-                                                    .bg(move || surface_color(SurfaceRole::Inset))
-                                                    .border_1()
-                                                    .border_color(move || border_color(BorderRole::Strong))
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .shared_element(shared_key)
-                                                    .shared_transition(move || shared_element_transition())
-                                                    .child(svg_icon_by_name(
-                                                        "book-open",
-                                                        28.0,
-                                                        move || theme().primary,
-                                                    )),
-                                            )
-                                            .child(
-                                                view()
-                                                    .flex_1()
-                                                    .gap_1p5()
-                                                    .child(
-                                                        text(move || loc(item.title_zh, item.title_en))
-                                                            .text_base()
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .text_color(move || text_color_role(TextRole::Primary)),
-                                                    )
-                                                    .child(meta_row(
-                                                        move || loc("作者", "Author"),
-                                                        text(item.author)
-                                                            .text_xs()
-                                                            .text_color(move || text_color_role(TextRole::Primary)),
-                                                    ))
-                                                    .child(meta_row(
-                                                        move || loc("字号", "Font Size"),
-                                                        text(move || format!("{:.0} pt", state.font_size.get()))
-                                                            .text_xs()
-                                                            .tabular_nums()
-                                                            .text_color(move || text_color_role(TextRole::Primary)),
-                                                    )),
-                                            ),
-                                    )
-                                    .child(slider_with_readout(
-                                        move || state.font_size.get(),
-                                        12.0,
-                                        28.0,
-                                        1.0,
-                                        move || SharedString::from(loc("阅读字号", "Reader font size")),
-                                        |v| format!("{v:.0} pt"),
-                                        move |v| state.font_size.set(v),
-                                        move |v| state.font_size.set(v),
-                                    ))
-                                    .child(
-                                        view()
-                                            .flex_row()
-                                            .gap_2()
-                                            .child(action(
-                                                ButtonKind::Secondary,
-                                                move || SharedString::from(loc("返回网格", "Back to Grid")),
-                                                move || state.selected_cover.set(None),
-                                            ))
-                                            .child(action_lg(
-                                                ButtonKind::Primary,
-                                                move || SharedString::from(loc("章节操作", "Chapter Sheet")),
-                                                move || state.sheet_open.set(true),
-                                            )),
-                                    )
-                            },
-                        )),
-                ),
+                                        .child(action_lg(
+                                            ButtonKind::Primary,
+                                            move || {
+                                                SharedString::from(loc("章节操作", "Chapter Sheet"))
+                                            },
+                                            move || state.sheet_open.set(true),
+                                        )),
+                                )
+                        },
+                    )),
+            ),
         )
         .child(floating_dock(
             move || state.dock_visible.get(),
@@ -1349,7 +1485,9 @@ fn reader_mobile_flow(state: GalleryState) -> impl IntoElement {
             card()
                 .w(px(300.0))
                 .gap_3()
-                .child(section_header(move || loc("移动与阅读状态", "Reader & Mobile Status")))
+                .child(section_header(move || {
+                    loc("移动与阅读状态", "Reader & Mobile Status")
+                }))
                 .child(meta_row(
                     move || loc("底栏状态", "Floating Dock"),
                     text(move || {
@@ -1384,7 +1522,9 @@ fn reader_mobile_flow(state: GalleryState) -> impl IntoElement {
                         .border_t_1()
                         .border_color(move || border_color(BorderRole::Subtle))
                         .gap_1p5()
-                        .child(section_header(move || loc("阅读队列 (键盘调序)", "Queue Order (K02)")))
+                        .child(section_header(move || {
+                            loc("阅读队列 (键盘调序)", "Queue Order (K02)")
+                        }))
                         .child(
                             text(move || state.queue_order.get().join(" -> "))
                                 .text_xs()
@@ -1430,11 +1570,15 @@ fn reader_mobile_flow(state: GalleryState) -> impl IntoElement {
             move || {
                 action_sheet(
                     loc("章节操作", "Chapter Actions"),
-                    Some(SharedString::from(loc("选择阅读或离线动作", "Choose chapter action"))),
+                    Some(SharedString::from(loc(
+                        "选择阅读或离线动作",
+                        "Choose chapter action",
+                    ))),
                     vec![
                         ActionSheetItem::new(loc("缓存本章", "Download Chapter"), move || {
                             state.last_sheet_action.set("download".to_owned());
-                            NoticeCenter::global().notify_ok(loc("已加入缓存队列", "Queued for download"));
+                            NoticeCenter::global()
+                                .notify_ok(loc("已加入缓存队列", "Queued for download"));
                         })
                         .with_icon(icons::DOWNLOAD)
                         .with_tone(ActionSheetTone::Primary),
@@ -1467,7 +1611,9 @@ pub fn ComponentGallery() -> impl IntoElement {
             GalleryFlow::Settings => vec!["settings".to_owned()],
             GalleryFlow::ReaderMobile => vec!["reader".to_owned()],
         },
-        move || state.confirm_open.get() || state.progress_modal_open.get() || state.sheet_open.get(),
+        move || {
+            state.confirm_open.get() || state.progress_modal_open.get() || state.sheet_open.get()
+        },
         move |action_id| {
             state.last_command.set(action_id.to_owned());
             match action_id {
@@ -1481,10 +1627,14 @@ pub fn ComponentGallery() -> impl IntoElement {
                     }
                 }
                 keymap_actions::WINDOW_FULLSCREEN => {
-                    NoticeCenter::global().notify_info(loc("Alt+Enter 全屏命令已触发", "Fullscreen command triggered"));
+                    NoticeCenter::global().notify_info(loc(
+                        "Alt+Enter 全屏命令已触发",
+                        "Fullscreen command triggered",
+                    ));
                 }
                 keymap_actions::SEARCH_FOCUS => {
-                    NoticeCenter::global().notify_info(loc("搜索命令已触发", "Search focus command triggered"));
+                    NoticeCenter::global()
+                        .notify_info(loc("搜索命令已触发", "Search focus command triggered"));
                 }
                 _ => {}
             }
@@ -1507,7 +1657,11 @@ pub fn ComponentGallery() -> impl IntoElement {
                         format!(
                             "NSH 0.9.0 · {} · {} · cmd:{}",
                             state.theme_id.get(),
-                            if is_reduced_motion() { "reduced" } else { "motion" },
+                            if is_reduced_motion() {
+                                "reduced"
+                            } else {
+                                "motion"
+                            },
                             state.last_command.get()
                         )
                     })

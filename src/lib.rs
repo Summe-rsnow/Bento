@@ -20,10 +20,12 @@ pub mod ui;
 pub mod updater;
 
 #[cfg(feature = "autostart")]
-pub use autostart::{has_silent_launch_arg, is_silent_launch, AutoStartConfig, AUTOSTART_SILENT_ARG};
+pub use autostart::{
+    AUTOSTART_SILENT_ARG, AutoStartConfig, has_silent_launch_arg, is_silent_launch,
+};
 pub use format::sanitize_filename_segment;
 pub use i18n::{
-    bento_locale, bento_locale_untracked, set_bento_locale, BentoLocale, LocaleCatalog,
+    BentoLocale, LocaleCatalog, bento_locale, bento_locale_untracked, set_bento_locale,
 };
 pub use updater::AppMeta;
 

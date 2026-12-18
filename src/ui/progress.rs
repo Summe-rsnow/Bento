@@ -4,7 +4,7 @@
 use nsh_base::{progress, theme};
 use nsh_core::prelude::*;
 
-use crate::motion::{effective_duration_for, is_reduced_motion, MotionToken};
+use crate::motion::{MotionToken, effective_duration_for, is_reduced_motion};
 
 /// A horizontal determinate progress bar (`0.0..=100.0`).
 ///

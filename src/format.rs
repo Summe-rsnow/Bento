@@ -78,7 +78,9 @@ pub fn format_filetime_utc(ft: i64) -> Option<String> {
     if !(1601..=MAX_SYSTEMTIME_YEAR).contains(&year) {
         return None;
     }
-    Some(format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}"))
+    Some(format!(
+        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}"
+    ))
 }
 
 /// Formats a Windows `FILETIME` (100-ns intervals since 1601-01-01 UTC) in the
@@ -362,10 +364,19 @@ mod tests {
     #[test]
     fn sanitizes_filename_segments_cross_platform() {
         assert_eq!(sanitize_filename_segment("Chapter 01"), "Chapter 01");
-        assert_eq!(sanitize_filename_segment("漫画 第01话 (2026)"), "漫画 第01话 (2026)");
-        assert_eq!(sanitize_filename_segment(r#"a<b>c:d"e/f\g|h?i*j"#), "a_b_c_d_e_f_g_h_i_j");
+        assert_eq!(
+            sanitize_filename_segment("漫画 第01话 (2026)"),
+            "漫画 第01话 (2026)"
+        );
+        assert_eq!(
+            sanitize_filename_segment(r#"a<b>c:d"e/f\g|h?i*j"#),
+            "a_b_c_d_e_f_g_h_i_j"
+        );
         assert_eq!(sanitize_filename_segment("foo\0bar\nbaz\t"), "foo_bar_baz");
-        assert_eq!(sanitize_filename_segment("  ..hello.world..  "), "hello.world");
+        assert_eq!(
+            sanitize_filename_segment("  ..hello.world..  "),
+            "hello.world"
+        );
         assert_eq!(sanitize_filename_segment(""), "untitled");
         assert_eq!(sanitize_filename_segment("   ...   "), "untitled");
         assert_eq!(sanitize_filename_segment_or("...", "page"), "page");

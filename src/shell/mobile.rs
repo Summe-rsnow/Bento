@@ -9,13 +9,13 @@ use nsh_core::element::IntoProp;
 use nsh_core::prelude::*;
 
 use crate::motion::{
-    effective_duration, effective_duration_for, effective_glass, effective_scale,
-    is_glass_enabled, is_reduced_motion, MotionToken, PRESS_ICON_SCALE,
+    MotionToken, PRESS_ICON_SCALE, effective_duration, effective_duration_for, effective_glass,
+    effective_scale, is_glass_enabled, is_reduced_motion,
 };
 use crate::responsive::effective_safe_insets;
 use crate::ui::{color, focus_ring, svg_icon};
 
-use super::{is_mobile_platform, NoticeCenter, NoticePosition};
+use super::{NoticeCenter, NoticePosition, is_mobile_platform};
 
 /// Standard mobile top-bar touch target (`44pt`).
 pub const MOBILE_TOP_BAR_ICON_SIZE: f32 = 44.0;
@@ -67,7 +67,10 @@ pub fn mobile_touch_icon_spinning<M>(
                 .size(px(19.0))
                 .items_center()
                 .justify_center()
-                .style_when(move || spinning() && !is_reduced_motion(), |s| s.animate_spin())
+                .style_when(
+                    move || spinning() && !is_reduced_motion(),
+                    |s| s.animate_spin(),
+                )
                 .child(svg_icon(icon_svg, 19.0, move || {
                     if active() {
                         theme().primary
@@ -255,7 +258,9 @@ pub fn floating_dock(
                     }
                 })
                 .style_when(is_glass_enabled, |s| {
-                    s.glass_effect(effective_glass(nsh_core::GlassEffect::Regular.interactive()))
+                    s.glass_effect(effective_glass(
+                        nsh_core::GlassEffect::Regular.interactive(),
+                    ))
                 })
                 .border_1()
                 .border_color(move || theme().border)

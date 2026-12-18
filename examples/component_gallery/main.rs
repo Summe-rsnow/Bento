@@ -9,7 +9,7 @@ mod app;
 
 #[cfg(target_os = "windows")]
 fn main() -> impl std::process::Termination {
-    use nsh_platform_windows::{run_app, AppOptions, AppSource, Root};
+    use nsh_platform_windows::{AppOptions, AppSource, Root, run_app};
 
     run_app(
         AppSource::Rust(Root::of::<app::ComponentGallery>()),

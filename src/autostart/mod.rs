@@ -31,12 +31,8 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    args.into_iter().any(|arg| {
-        matches!(
-            arg.as_ref().trim(),
-            "--silent" | "--minimized" | "--tray"
-        )
-    })
+    args.into_iter()
+        .any(|arg| matches!(arg.as_ref().trim(), "--silent" | "--minimized" | "--tray"))
 }
 
 /// Returns `true` if the current process was launched with a silent-startup flag

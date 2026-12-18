@@ -4,10 +4,10 @@ use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::icons::{self, svg_icon};
-use super::{focus_ring, radius_tier, RadiusTier};
+use super::{RadiusTier, focus_ring, radius_tier};
 use crate::motion::{
-    effective_duration_for, effective_scale, is_reduced_motion, selection_spring, MotionToken,
-    PRESS_ICON_SCALE, PRESS_SCALE,
+    MotionToken, PRESS_ICON_SCALE, PRESS_SCALE, effective_duration_for, effective_scale,
+    is_reduced_motion, selection_spring,
 };
 
 /// A desktop sidebar navigation item with icon, label, and optional reactive count badge.
@@ -107,21 +107,17 @@ pub fn sidebar_nav_item_reactive(
                         }
                     })
                     .child(
-                        text(move || {
-                            badge_count()
-                                .map(|n| n.to_string())
-                                .unwrap_or_default()
-                        })
-                        .text_xs()
-                        .tabular_nums()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || {
-                            if selected() {
-                                theme().primary
-                            } else {
-                                theme().muted_foreground
-                            }
-                        }),
+                        text(move || badge_count().map(|n| n.to_string()).unwrap_or_default())
+                            .text_xs()
+                            .tabular_nums()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(move || {
+                                if selected() {
+                                    theme().primary
+                                } else {
+                                    theme().muted_foreground
+                                }
+                            }),
                     )
             },
         ))
@@ -155,7 +151,13 @@ pub fn filter_chip_with_count(
         .gap_1p5()
         .rounded_full()
         .border_1()
-        .border_color(move || if selected() { theme().primary } else { theme().border })
+        .border_color(move || {
+            if selected() {
+                theme().primary
+            } else {
+                theme().border
+            }
+        })
         .bg(move || {
             if selected() {
                 theme().accent
@@ -180,18 +182,14 @@ pub fn filter_chip_with_count(
         .child(when(selected, || {
             svg_icon(icons::CHECK, 12.0, move || theme().primary)
         }))
-        .child(
-            text(label)
-                .text_xs()
-                .style_with(move |s| {
-                    if selected() {
-                        s.font_weight(FontWeight::MEDIUM)
-                            .text_color(move || theme().accent_foreground)
-                    } else {
-                        s.text_color(move || theme().muted_foreground)
-                    }
-                }),
-        )
+        .child(text(label).text_xs().style_with(move |s| {
+            if selected() {
+                s.font_weight(FontWeight::MEDIUM)
+                    .text_color(move || theme().accent_foreground)
+            } else {
+                s.text_color(move || theme().muted_foreground)
+            }
+        }))
         .child(when(
             move || count().is_some(),
             move || {
@@ -260,7 +258,10 @@ pub fn bottom_nav_item(
                         theme().muted_foreground
                     }
                 }))
-                .style_when(move || !is_reduced_motion() && selected(), |s| s.scale(1.0_f32))
+                .style_when(
+                    move || !is_reduced_motion() && selected(),
+                    |s| s.scale(1.0_f32),
+                )
                 .child(when(
                     move || badge_count().is_some_and(|n| n > 0),
                     move || {
@@ -278,7 +279,13 @@ pub fn bottom_nav_item(
                             .child(
                                 text(move || {
                                     badge_count()
-                                        .map(|n| if n > 99 { "99+".to_owned() } else { n.to_string() })
+                                        .map(|n| {
+                                            if n > 99 {
+                                                "99+".to_owned()
+                                            } else {
+                                                n.to_string()
+                                            }
+                                        })
                                         .unwrap_or_default()
                                 })
                                 .text_xs()
@@ -425,18 +432,14 @@ pub fn sliding_tab_strip<K: Clone + PartialEq + 'static>(
                 .transition_transform()
                 .duration(move || effective_duration_for(MotionToken::Press))
                 .focus_visible(focus_ring)
-                .child(
-                    text(item.label)
-                        .text_xs()
-                        .style_with(move |s| {
-                            if active() == item.key {
-                                s.font_weight(FontWeight::MEDIUM)
-                                    .text_color(move || theme().accent_foreground)
-                            } else {
-                                s.text_color(move || theme().muted_foreground)
-                            }
-                        }),
-                ),
+                .child(text(item.label).text_xs().style_with(move |s| {
+                    if active() == item.key {
+                        s.font_weight(FontWeight::MEDIUM)
+                            .text_color(move || theme().accent_foreground)
+                    } else {
+                        s.text_color(move || theme().muted_foreground)
+                    }
+                })),
         );
     }
 

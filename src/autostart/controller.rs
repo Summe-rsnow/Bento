@@ -4,10 +4,10 @@ use std::io;
 
 use nsh_core::prelude::global;
 
-use crate::i18n::{self, bento_locale_untracked, CopyKey};
+use crate::i18n::{self, CopyKey, bento_locale_untracked};
 use crate::shell::NoticeCenter;
 
-use super::{AutoStartConfig, AUTOSTART_SILENT_ARG};
+use super::{AUTOSTART_SILENT_ARG, AutoStartConfig};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct AutoStartState {

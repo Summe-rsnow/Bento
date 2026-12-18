@@ -5,13 +5,15 @@
 
 use std::rc::Rc;
 
-use nsh_base::{button as base_button, dialog, sheet as base_sheet, theme, PopoverEvent, SheetEvent};
+use nsh_base::{
+    PopoverEvent, SheetEvent, button as base_button, dialog, sheet as base_sheet, theme,
+};
 use nsh_core::prelude::*;
 
-use crate::i18n::{self, bento_locale, CopyKey};
+use crate::i18n::{self, CopyKey, bento_locale};
 use crate::motion::{
-    effective_duration_for, effective_glass, is_glass_enabled, is_reduced_motion, sheet_spring,
-    MotionToken, OVERLAY_ENTER_MS,
+    MotionToken, OVERLAY_ENTER_MS, effective_duration_for, effective_glass, is_glass_enabled,
+    is_reduced_motion, sheet_spring,
 };
 use crate::responsive::effective_safe_insets;
 use crate::shell::is_mobile_platform;
@@ -77,8 +79,7 @@ pub fn action_sheet(
 
     let sheet_y = animated_value(0.0);
     let sheet_opacity = animated_value(1.0);
-    let scrim_drag_opacity = sheet_y
-        .interpolate(&[0.0, 220.0], &[1.0, 0.25]);
+    let scrim_drag_opacity = sheet_y.interpolate(&[0.0, 220.0], &[1.0, 0.25]);
 
     if !untracked(is_reduced_motion) {
         sheet_y.set(24.0);

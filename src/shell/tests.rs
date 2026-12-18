@@ -133,10 +133,7 @@ fn windows_reveal_formats_select_arg_and_handles_roots() {
     #[cfg(not(windows))]
     {
         assert_eq!(windows_select_raw_arg(Path::new("/")), None);
-        assert_eq!(
-            windows_fallback_dir(Path::new("/")),
-            Some(Path::new("/"))
-        );
+        assert_eq!(windows_fallback_dir(Path::new("/")), Some(Path::new("/")));
     }
     assert_eq!(linux_reveal_dir(Path::new("file.txt")), Path::new("."));
     assert_eq!(
@@ -208,7 +205,9 @@ fn launcher_handles_unicode_paths_and_aux_navigation_in_core() {
     #[component]
     fn NavHarness() -> impl IntoElement {
         bind_aux_navigation(
-            view().test_id("aux-target").child(horizontal_fading_scroll(16.0)),
+            view()
+                .test_id("aux-target")
+                .child(horizontal_fading_scroll(16.0)),
             || BACK_CNT.with(|c| c.set(c.get() + 1)),
             || FWD_CNT.with(|c| c.set(c.get() + 1)),
         )
@@ -220,16 +219,28 @@ fn launcher_handles_unicode_paths_and_aux_navigation_in_core() {
         .items
         .iter()
         .find_map(|i| match i {
-            MountItem::ViewProps { id, props } if props.test_id.as_deref() == Some("aux-target") => Some(*id),
+            MountItem::ViewProps { id, props }
+                if props.test_id.as_deref() == Some("aux-target") =>
+            {
+                Some(*id)
+            }
             _ => None,
         })
         .unwrap();
     let mut back_ev = AuxClickEvent::default();
     back_ev.button = AuxClickButton::Back;
-    core.component_event(target_id, EventKind::AuxClick, &EventPayload::AuxClick(back_ev));
+    core.component_event(
+        target_id,
+        EventKind::AuxClick,
+        &EventPayload::AuxClick(back_ev),
+    );
     let mut fwd_ev = AuxClickEvent::default();
     fwd_ev.button = AuxClickButton::Forward;
-    core.component_event(target_id, EventKind::AuxClick, &EventPayload::AuxClick(fwd_ev));
+    core.component_event(
+        target_id,
+        EventKind::AuxClick,
+        &EventPayload::AuxClick(fwd_ev),
+    );
     core.run_component_tasks();
     assert_eq!(BACK_CNT.with(|c| c.get()), 1);
     assert_eq!(FWD_CNT.with(|c| c.get()), 1);

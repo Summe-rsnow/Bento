@@ -1,13 +1,13 @@
 //! Close-button interception, system tray menus, and close-confirmation modal.
 
 use nsh_base::theme;
-use nsh_core::element::desktop::{quit, MenuItem, WindowRef};
+use nsh_core::element::desktop::{MenuItem, WindowRef, quit};
 use nsh_core::prelude::*;
 
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
-use crate::i18n::{self, bento_locale, CopyKey};
+use crate::i18n::{self, CopyKey, bento_locale};
 use crate::shell::CloseBehavior;
-use crate::ui::{action, checkbox_labeled, modal_dialog, radio_option_labeled, ButtonKind};
+use crate::ui::{ButtonKind, action, checkbox_labeled, modal_dialog, radio_option_labeled};
 
 use super::window::{bind_reopen_handler, flush_registered_window_placement};
 

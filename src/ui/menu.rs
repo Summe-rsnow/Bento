@@ -1,15 +1,15 @@
 //! Styled popovers, menus, context menus, menu items, and separators backed by `theme()`.
 
 use nsh_base::{
-    context_menu, menu, menu_item, menu_separator, popover, theme, ContextMenuElement,
-    MenuElement, MenuItemElement, MenuSeparatorElement, PopoverElement,
+    ContextMenuElement, MenuElement, MenuItemElement, MenuSeparatorElement, PopoverElement,
+    context_menu, menu, menu_item, menu_separator, popover, theme,
 };
 use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
 use super::icons::{self, svg_icon};
-use super::{mono_font, radius_tier, RadiusTier};
-use crate::motion::{effective_duration_for, is_reduced_motion, MotionToken};
+use super::{RadiusTier, mono_font, radius_tier};
+use crate::motion::{MotionToken, effective_duration_for, is_reduced_motion};
 
 fn popover_surface_style(s: StyleRefinement) -> StyleRefinement {
     s.rounded(move || radius_tier(RadiusTier::Xl))
@@ -23,15 +23,27 @@ fn popover_surface_style(s: StyleRefinement) -> StyleRefinement {
 }
 
 fn overlay_hidden_style(s: StyleRefinement) -> StyleRefinement {
-    s.opacity(move || if is_reduced_motion() { 1.0_f32 } else { 0.0_f32 })
-        .scale(move || if is_reduced_motion() { 1.0_f32 } else { 0.96_f32 })
-        .translate_y(move || {
-            if is_reduced_motion() {
-                px(0.0)
-            } else {
-                px(-4.0)
-            }
-        })
+    s.opacity(move || {
+        if is_reduced_motion() {
+            1.0_f32
+        } else {
+            0.0_f32
+        }
+    })
+    .scale(move || {
+        if is_reduced_motion() {
+            1.0_f32
+        } else {
+            0.96_f32
+        }
+    })
+    .translate_y(move || {
+        if is_reduced_motion() {
+            px(0.0)
+        } else {
+            px(-4.0)
+        }
+    })
 }
 
 fn menu_surface_style(s: StyleRefinement) -> StyleRefinement {
@@ -80,7 +92,11 @@ pub fn styled_popover() -> PopoverElement {
 
 /// A right-click / long-press context menu styled with Bento's popover surface tokens.
 pub fn styled_context_menu() -> ContextMenuElement {
-    let margin = if crate::shell::is_mobile_platform() { 16.0 } else { 8.0 };
+    let margin = if crate::shell::is_mobile_platform() {
+        16.0
+    } else {
+        8.0
+    };
     context_menu()
         .close_on_press_outside(true)
         .offset(px(4.0))
@@ -92,7 +108,11 @@ pub fn styled_context_menu() -> ContextMenuElement {
 
 /// A trigger-opened dropdown menu styled with Bento's popover surface tokens.
 pub fn styled_menu() -> MenuElement {
-    let margin = if crate::shell::is_mobile_platform() { 16.0 } else { 8.0 };
+    let margin = if crate::shell::is_mobile_platform() {
+        16.0
+    } else {
+        8.0
+    };
     menu()
         .close_on_press_outside(true)
         .offset(px(4.0))
@@ -139,7 +159,9 @@ pub fn styled_menu_item_with_shortcut(
                 .flex_shrink_0()
                 .items_center()
                 .justify_center()
-                .child(svg_icon(markup, icon_size, move || theme().muted_foreground)),
+                .child(svg_icon(markup, icon_size, move || {
+                    theme().muted_foreground
+                })),
         );
     }
     item = item.child(label_el);

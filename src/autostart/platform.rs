@@ -167,10 +167,7 @@ pub(super) mod win {
         }
         let u16_len = (actual_len as usize / std::mem::size_of::<u16>()).min(buf.len());
         let slice = &buf[..u16_len];
-        let trimmed_end = slice
-            .iter()
-            .rposition(|&c| c != 0)
-            .map_or(0, |idx| idx + 1);
+        let trimmed_end = slice.iter().rposition(|&c| c != 0).map_or(0, |idx| idx + 1);
         if trimmed_end == 0 {
             return Ok(None);
         }
@@ -308,7 +305,10 @@ pub(super) fn platform_disable(app_name: &str) -> io::Result<()> {
 #[cfg(target_os = "macos")]
 fn macos_plist_path(app_name: &str) -> io::Result<(String, PathBuf)> {
     let home = std::env::var_os("HOME").ok_or_else(|| {
-        io::Error::new(io::ErrorKind::NotFound, "HOME environment variable is not set")
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "HOME environment variable is not set",
+        )
     })?;
     let label = macos_launch_agent_label(app_name);
     let path = PathBuf::from(home)

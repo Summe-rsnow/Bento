@@ -8,7 +8,7 @@ use nsh_core::desktop::{
     ProgressState, TitleBarOptions, TitleBarStyle, WindowAttributes, WindowKind, WindowMode,
     WindowPlacement, WindowProgress,
 };
-use nsh_core::element::desktop::{current_window, on_reopen, window, Window, WindowRef};
+use nsh_core::element::desktop::{Window, WindowRef, current_window, on_reopen, window};
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 

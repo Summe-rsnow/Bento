@@ -49,14 +49,14 @@ pub fn register_quit_cleanup(cleanup: impl Fn() + 'static) {
 
 #[cfg(feature = "autostart")]
 pub use crate::autostart::{
-    autostart_enabled, has_silent_launch_arg, init_autostart, init_autostart_for_test,
-    init_autostart_with_args, is_silent_launch, refresh_autostart,
-    set_global_autostart_enabled as set_autostart_enabled, AUTOSTART_SILENT_ARG,
+    AUTOSTART_SILENT_ARG, autostart_enabled, has_silent_launch_arg, init_autostart,
+    init_autostart_for_test, init_autostart_with_args, is_silent_launch, refresh_autostart,
+    set_global_autostart_enabled as set_autostart_enabled,
 };
-pub use crate::i18n::{bento_locale, set_bento_locale, BentoLocale};
+pub use crate::i18n::{BentoLocale, bento_locale, set_bento_locale};
 pub use crate::responsive::{
-    bottom_scroll_clearance, bottom_scroll_clearance_or, effective_safe_insets,
-    page_horizontal_padding, LayoutMetrics, SafeInsets, ViewportClass,
+    LayoutMetrics, SafeInsets, ViewportClass, bottom_scroll_clearance, bottom_scroll_clearance_or,
+    effective_safe_insets, page_horizontal_padding,
 };
 
 /// Returns `true` when running on a mobile OS (Android or iOS).
@@ -85,8 +85,8 @@ pub fn bind_aux_navigation(
 /// Attaches a horizontal scroll view with soft edge fade (`fadingEdgeLength`) so
 /// horizontal chips/tabs never hard-clip at container bounds.
 pub fn horizontal_fading_scroll(edge_len: f32) -> nsh_core::prelude::Scroll {
-    use nsh_core::prelude::{px, scroll, Scrollable};
     use nsh_core::FadingEdge;
+    use nsh_core::prelude::{Scrollable, px, scroll};
     scroll()
         .horizontal()
         .scrollbar(false)

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use nsh_core::prelude::*;
 
 use crate::motion::{
-    drag_release_spring, is_reduced_motion, trigger_layout_animation, MotionToken, SELECTION_MS,
+    MotionToken, SELECTION_MS, drag_release_spring, is_reduced_motion, trigger_layout_animation,
 };
 
 const SLOT_DEFAULT_GAP: f32 = 8.0;
@@ -166,9 +166,8 @@ impl DragList {
             motion.offset_y.set(dy);
         }
 
-        let drag_center = drag.slots[drag.from_index].y
-            + drag.slots[drag.from_index].height * 0.5
-            + dy;
+        let drag_center =
+            drag.slots[drag.from_index].y + drag.slots[drag.from_index].height * 0.5 + dy;
         let next_to = target_index_for_center(
             drag.from_index,
             drag.to_index,
@@ -187,8 +186,7 @@ impl DragList {
             if slot.id == id {
                 continue;
             }
-            let target_shift =
-                sibling_shift_for(idx, drag.from_index, next_to, drag.dragged_span);
+            let target_shift = sibling_shift_for(idx, drag.from_index, next_to, drag.dragged_span);
             if let Some(motion) = motions.get_mut(&slot.id)
                 && (motion.last_shift - target_shift).abs() > 0.5
             {
@@ -214,8 +212,8 @@ impl DragList {
         let Some(cur_idx) = ids.iter().position(|&item_id| item_id == id) else {
             return false;
         };
-        let next_idx = (cur_idx as isize + delta).clamp(0, ids.len().saturating_sub(1) as isize)
-            as usize;
+        let next_idx =
+            (cur_idx as isize + delta).clamp(0, ids.len().saturating_sub(1) as isize) as usize;
         if next_idx == cur_idx {
             return false;
         }

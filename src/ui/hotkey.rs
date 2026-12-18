@@ -6,14 +6,14 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::hotkey::{HotkeyBinding, HotkeyStatus};
-use crate::i18n::{self, bento_locale, CopyKey};
+use crate::i18n::{self, CopyKey, bento_locale};
 
-use super::button::{action_busy, ButtonKind};
+use super::button::{ButtonKind, action_busy};
 use super::icons::{self, svg_icon};
 use super::input::{text_field, toggle_switch_labeled};
 use super::nav::filter_chip;
 use super::surface::status_badge;
-use super::{mono_font, ValueTone};
+use super::{ValueTone, mono_font};
 
 /// Built-in global hotkey preset combinations offered by [`hotkey_editor`].
 pub const DEFAULT_HOTKEY_PRESETS: &[&str] = &["alt+space", "ctrl+shift+space", "ctrl+alt+f"];
@@ -152,7 +152,8 @@ pub fn hotkey_editor_with_presets(
     };
     let apply_submit = apply_custom.clone();
 
-    let enable_label = move || SharedString::from(i18n::tr(bento_locale(), CopyKey::HotkeyEnableLabel));
+    let enable_label =
+        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::HotkeyEnableLabel));
     let header_row = view()
         .flex_row()
         .items_center()
@@ -271,8 +272,12 @@ pub fn hotkey_editor_with_presets(
                 match status_memo.get() {
                     HotkeyStatus::Invalid(err) => err,
                     HotkeyStatus::Conflict(label) => i18n::hotkey_conflict_hint(loc, &label),
-                    HotkeyStatus::Registered(_) => i18n::tr(loc, CopyKey::HotkeyActivePrefix).to_owned(),
-                    HotkeyStatus::Registering => i18n::tr(loc, CopyKey::HotkeyRegisteringHint).to_owned(),
+                    HotkeyStatus::Registered(_) => {
+                        i18n::tr(loc, CopyKey::HotkeyActivePrefix).to_owned()
+                    }
+                    HotkeyStatus::Registering => {
+                        i18n::tr(loc, CopyKey::HotkeyRegisteringHint).to_owned()
+                    }
                     HotkeyStatus::Disabled => i18n::tr(loc, CopyKey::HotkeyHelpHint).to_owned(),
                 }
             })

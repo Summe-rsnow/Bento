@@ -2,18 +2,18 @@
 
 use std::rc::Rc;
 
-use nsh_base::{button, input, slider as base_slider, switch, theme, Input, SliderValue};
+use nsh_base::{Input, SliderValue, button, input, slider as base_slider, switch, theme};
 use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
-use crate::i18n::{self, bento_locale, CopyKey};
+use crate::i18n::{self, CopyKey, bento_locale};
 
-use super::button::{icon_action_with_tip, IconKind};
+use super::button::{IconKind, icon_action_with_tip};
 use super::icons::{self, svg_icon};
-use super::{focus_ring, radius_tier, RadiusTier};
+use super::{RadiusTier, focus_ring, radius_tier};
 use crate::motion::{
-    effective_duration_for, effective_scale, is_reduced_motion, trigger_layout_animation,
-    MotionToken,
+    MotionToken, effective_duration_for, effective_scale, is_reduced_motion,
+    trigger_layout_animation,
 };
 use crate::shell::is_mobile_platform;
 
@@ -228,19 +228,23 @@ fn build_search_input(
                             theme().muted_foreground
                         }))
                 }))
-                .child(when(move || !busy() && !value().is_empty(), move || {
-                    let on_clear = Rc::clone(&on_clear);
-                    let clear_label =
-                        move || SharedString::from(i18n::tr(bento_locale(), CopyKey::ClearSearch));
-                    icon_action_with_tip(
-                        IconKind::Subtle,
-                        icons::CLOSE,
-                        clear_label,
-                        clear_label,
-                        || false,
-                        move || on_clear(),
-                    )
-                })),
+                .child(when(
+                    move || !busy() && !value().is_empty(),
+                    move || {
+                        let on_clear = Rc::clone(&on_clear);
+                        let clear_label = move || {
+                            SharedString::from(i18n::tr(bento_locale(), CopyKey::ClearSearch))
+                        };
+                        icon_action_with_tip(
+                            IconKind::Subtle,
+                            icons::CLOSE,
+                            clear_label,
+                            clear_label,
+                            || false,
+                            move || on_clear(),
+                        )
+                    },
+                )),
         )
 }
 
@@ -332,7 +336,9 @@ pub fn tag_input(
                             .transition()
                             .duration(move || effective_duration_for(MotionToken::Press))
                             .focus_visible(focus_ring)
-                            .child(svg_icon(icons::CLOSE, 10.0, move || theme().muted_foreground)),
+                            .child(svg_icon(icons::CLOSE, 10.0, move || {
+                                theme().muted_foreground
+                            })),
                     )
             },
         ))
@@ -587,7 +593,13 @@ fn build_radio_option<M>(
         .gap_3()
         .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
-        .border_color(move || if selected() { theme().primary } else { theme().border })
+        .border_color(move || {
+            if selected() {
+                theme().primary
+            } else {
+                theme().border
+            }
+        })
         .bg(move || {
             if selected() {
                 theme().accent
@@ -614,7 +626,13 @@ fn build_radio_option<M>(
                 .flex_shrink_0()
                 .rounded_full()
                 .border_1()
-                .border_color(move || if selected() { theme().primary } else { theme().input })
+                .border_color(move || {
+                    if selected() {
+                        theme().primary
+                    } else {
+                        theme().input
+                    }
+                })
                 .items_center()
                 .justify_center()
                 .child(
@@ -711,17 +729,15 @@ pub fn slider_with_readout(
         .flex_row()
         .items_center()
         .gap_3()
-        .child(
-            view().flex_1().min_w(px(0.0)).child(slider(
-                value,
-                min,
-                max,
-                step,
-                accessibility_label,
-                on_change,
-                on_change_end,
-            )),
-        )
+        .child(view().flex_1().min_w(px(0.0)).child(slider(
+            value,
+            min,
+            max,
+            step,
+            accessibility_label,
+            on_change,
+            on_change_end,
+        )))
         .child(
             text(move || format_readout(value()))
                 .min_w(px(48.0))

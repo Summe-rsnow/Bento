@@ -192,9 +192,7 @@ pub fn simulated_reduce_motion() -> bool {
 /// Always call this inside reactive closures (`move || ...`, `style_with`, `effect`)
 /// rather than snapshotting once at component mount.
 pub fn is_reduced_motion() -> bool {
-    reduce_motion()
-        || simulated_reduce_motion()
-        || motion_preference() == MotionPreference::Reduced
+    reduce_motion() || simulated_reduce_motion() || motion_preference() == MotionPreference::Reduced
 }
 
 /// Reactively returns `true` when progressive glass materials (`GlassEffect`) may be
@@ -396,9 +394,14 @@ mod tests {
         core.mount_root(&Root::of::<Probe>());
         let init = core.commit().unwrap();
         let has_text = |b: &MountBatch, expected: &str| {
-            b.items.iter().any(|i| matches!(i, MountItem::Text { text, .. } if text.text == expected))
+            b.items
+                .iter()
+                .any(|i| matches!(i, MountItem::Text { text, .. } if text.text == expected))
         };
-        assert!(has_text(&init, "reduced:false:dur:180:scale:0.97:shared:true"));
+        assert!(has_text(
+            &init,
+            "reduced:false:dur:180:scale:0.97:shared:true"
+        ));
 
         // Toggle simulated reduce motion ON inside runtime.
         let toggle_id = init
@@ -413,19 +416,33 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        core.component_event(toggle_id, EventKind::Press, &EventPayload::Press(PressEvent::default()));
+        core.component_event(
+            toggle_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
         core.run_component_tasks();
         let sim_on = core.commit().unwrap();
-        assert!(has_text(&sim_on, "reduced:true:dur:0:scale:1.00:shared:false"));
+        assert!(has_text(
+            &sim_on,
+            "reduced:true:dur:0:scale:1.00:shared:false"
+        ));
 
         // Toggle simulated OFF, then turn OS reduce_motion ON -> OS always wins.
-        core.component_event(toggle_id, EventKind::Press, &EventPayload::Press(PressEvent::default()));
+        core.component_event(
+            toggle_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
         core.run_component_tasks();
         let _ = core.commit().unwrap();
         env.reduce_motion = true;
         core.set_environment(env);
         let os_on = core.commit().unwrap();
-        assert!(has_text(&os_on, "reduced:true:dur:0:scale:1.00:shared:false"));
+        assert!(has_text(
+            &os_on,
+            "reduced:true:dur:0:scale:1.00:shared:false"
+        ));
     }
 
     #[test]
@@ -457,8 +474,14 @@ mod tests {
     #[test]
     fn motion_preference_respects_user_reduced_and_os_override() {
         assert_eq!(MotionPreference::from_key("full"), MotionPreference::Full);
-        assert_eq!(MotionPreference::from_key("reduced"), MotionPreference::Reduced);
-        assert_eq!(MotionPreference::from_key("unknown"), MotionPreference::System);
+        assert_eq!(
+            MotionPreference::from_key("reduced"),
+            MotionPreference::Reduced
+        );
+        assert_eq!(
+            MotionPreference::from_key("unknown"),
+            MotionPreference::System
+        );
         assert_eq!(MotionPreference::Reduced.as_key(), "reduced");
 
         let mut core = Core::new(ApproxTextEngine, size(px(400.0), px(300.0)));
@@ -507,10 +530,17 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        core.component_event(red_id, EventKind::Press, &EventPayload::Press(PressEvent::default()));
+        core.component_event(
+            red_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
         core.run_component_tasks();
         let after_red = core.commit().unwrap();
-        assert!(has_text(&after_red, "pref:reduced:reduced:true:glass:false"));
+        assert!(has_text(
+            &after_red,
+            "pref:reduced:reduced:true:glass:false"
+        ));
 
         let full_id = init
             .items
@@ -524,7 +554,11 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        core.component_event(full_id, EventKind::Press, &EventPayload::Press(PressEvent::default()));
+        core.component_event(
+            full_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
         core.run_component_tasks();
         let after_full = core.commit().unwrap();
         assert!(has_text(&after_full, "pref:full:reduced:false:glass:true"));

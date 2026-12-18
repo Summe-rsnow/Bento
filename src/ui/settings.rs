@@ -5,17 +5,17 @@ use nsh_base::{button as base_button, theme};
 use nsh_core::color::Hsla;
 use nsh_core::prelude::*;
 
-use crate::i18n::{self, bento_locale, BentoLocale, CopyKey};
+use crate::i18n::{self, BentoLocale, CopyKey, bento_locale};
 use crate::shell::{CloseBehavior, NoticeCenter};
-use crate::theme_accent::{normalize_hex, try_system_accent_color, ACCENT_PRESETS};
+use crate::theme_accent::{ACCENT_PRESETS, normalize_hex, try_system_accent_color};
 
-use super::button::{action_sm, segmented_text_group, segmented_text_item, ButtonKind};
+use super::button::{ButtonKind, action_sm, segmented_text_group, segmented_text_item};
 use super::icons::{self, svg_icon};
 use super::input::{radio_option_labeled, text_field};
 use super::surface::section_header;
-use super::{focus_ring, radius_tier, RadiusTier};
+use super::{RadiusTier, focus_ring, radius_tier};
 use crate::motion::{
-    effective_duration_for, effective_scale, is_reduced_motion, MotionToken, PRESS_SCALE,
+    MotionToken, PRESS_SCALE, effective_duration_for, effective_scale, is_reduced_motion,
 };
 
 /// A two-column setting row with title & description on the left and a control on the right.
@@ -101,9 +101,11 @@ pub fn setting_row_action(
                 .text_color(move || theme().muted_foreground),
         );
     }
-    row = row.child(trailing.child(svg_icon(icons::CHEVRON_RIGHT, 14.0, move || {
-        theme().muted_foreground
-    })));
+    row = row.child(
+        trailing.child(svg_icon(icons::CHEVRON_RIGHT, 14.0, move || {
+            theme().muted_foreground
+        })),
+    );
     row
 }
 
@@ -182,8 +184,10 @@ pub fn close_behavior_picker(
     current: impl Fn() -> CloseBehavior + Copy + 'static,
     on_change: impl Fn(CloseBehavior) + Copy + 'static,
 ) -> impl IntoElement {
-    when(compact, move || close_behavior_radio_group(current, on_change))
-        .otherwise(move || close_behavior_selector(current, on_change))
+    when(compact, move || {
+        close_behavior_radio_group(current, on_change)
+    })
+    .otherwise(move || close_behavior_selector(current, on_change))
 }
 
 fn accent_chip(
@@ -337,7 +341,10 @@ pub fn accent_color_picker(
             on_select(norm);
         } else {
             invalid_hex.set(true);
-            let msg = i18n::tr(crate::i18n::bento_locale_untracked(), CopyKey::AccentInvalidHex);
+            let msg = i18n::tr(
+                crate::i18n::bento_locale_untracked(),
+                CopyKey::AccentInvalidHex,
+            );
             NoticeCenter::global().notify_bad(msg);
         }
     };
@@ -356,7 +363,10 @@ pub fn accent_color_picker(
                     view().flex_1().min_w(px(0.0)).child(
                         text_field(
                             move || custom_hex.get(),
-                            move || i18n::tr(bento_locale(), CopyKey::AccentCustomPlaceholder).to_owned(),
+                            move || {
+                                i18n::tr(bento_locale(), CopyKey::AccentCustomPlaceholder)
+                                    .to_owned()
+                            },
                             move |v: &str| {
                                 invalid_hex.set(false);
                                 custom_hex.set(v.to_owned());

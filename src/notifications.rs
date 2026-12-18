@@ -108,8 +108,16 @@ mod tests {
         let id = "test-progress-throttle";
         let t0 = Instant::now();
         assert!(should_send_progress(id, t0, false));
-        assert!(!should_send_progress(id, t0 + Duration::from_millis(500), false));
-        assert!(should_send_progress(id, t0 + Duration::from_millis(500), true));
+        assert!(!should_send_progress(
+            id,
+            t0 + Duration::from_millis(500),
+            false
+        ));
+        assert!(should_send_progress(
+            id,
+            t0 + Duration::from_millis(500),
+            true
+        ));
         assert!(should_send_progress(
             id,
             t0 + Duration::from_millis(500) + PROGRESS_MIN_INTERVAL + Duration::from_millis(10),

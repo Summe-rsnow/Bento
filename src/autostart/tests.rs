@@ -60,7 +60,9 @@ fn renders_macos_launch_agent_plist_with_xml_escaping() {
         &["--tray".to_owned(), "--tag=<dev>".to_owned()],
     );
     assert!(plist.contains("<key>Label</key>\n    <string>com.bento.wonton</string>"));
-    assert!(plist.contains("<string>/Applications/Wonton &amp; Co.app/Contents/MacOS/wonton</string>"));
+    assert!(
+        plist.contains("<string>/Applications/Wonton &amp; Co.app/Contents/MacOS/wonton</string>")
+    );
     assert!(plist.contains("<string>--tray</string>"));
     assert!(plist.contains("<string>--tag=&lt;dev&gt;</string>"));
     assert!(plist.contains("<key>RunAtLoad</key>\n    <true/>"));
@@ -97,7 +99,10 @@ fn config_builder_preserves_fields_and_rejects_empty_exe_path() {
         .with_args(["--silent"]);
     assert_eq!(cfg.app_name, "com.xcmm.wonton");
     assert_eq!(cfg.legacy_names, vec!["Wonton", "WontonLegacy"]);
-    assert_eq!(cfg.exe_path.as_deref(), Some(Path::new(r"C:\Apps\wonton.exe")));
+    assert_eq!(
+        cfg.exe_path.as_deref(),
+        Some(Path::new(r"C:\Apps\wonton.exe"))
+    );
     assert_eq!(cfg.args, vec!["--minimized", "--silent"]);
 
     let empty_exe = AutoStartConfig::new("com.xcmm.wonton").with_exe_path("");
@@ -119,9 +124,10 @@ fn legacy_names_migration_reads_migrates_and_cleans_up_both() {
         .with_exe_path(r"C:\Program Files\Wonton\Wonton.exe");
 
     // `is_enabled` sees the legacy key before migration.
-    assert!(cfg
-        .is_enabled_with(|name| Ok(store.borrow().contains(name)))
-        .unwrap());
+    assert!(
+        cfg.is_enabled_with(|name| Ok(store.borrow().contains(name)))
+            .unwrap()
+    );
 
     // `enable` writes canonical key and deletes legacy key.
     cfg.enable_with(
@@ -137,9 +143,10 @@ fn legacy_names_migration_reads_migrates_and_cleans_up_both() {
     .unwrap();
     assert!(store.borrow().contains("com.xcmm.wonton"));
     assert!(!store.borrow().contains("Wonton"));
-    assert!(cfg
-        .is_enabled_with(|name| Ok(store.borrow().contains(name)))
-        .unwrap());
+    assert!(
+        cfg.is_enabled_with(|name| Ok(store.borrow().contains(name)))
+            .unwrap()
+    );
 
     // Re-seed legacy key alongside canonical key: `disable` removes BOTH.
     store.borrow_mut().insert("Wonton".to_owned());
@@ -149,9 +156,10 @@ fn legacy_names_migration_reads_migrates_and_cleans_up_both() {
     })
     .unwrap();
     assert!(store.borrow().is_empty());
-    assert!(!cfg
-        .is_enabled_with(|name| Ok(store.borrow().contains(name)))
-        .unwrap());
+    assert!(
+        !cfg.is_enabled_with(|name| Ok(store.borrow().contains(name)))
+            .unwrap()
+    );
 }
 
 #[cfg(target_os = "windows")]
@@ -172,9 +180,10 @@ fn windows_registry_round_trips_and_migrates_legacy_in_isolated_test_subkey() {
         .with_exe_path(r"C:\Program Files\Wonton\Wonton.exe")
         .with_arg("--minimized");
 
-    assert!(!cfg
-        .is_enabled_with(|n| win::is_enabled_in(&subkey, n))
-        .unwrap());
+    assert!(
+        !cfg.is_enabled_with(|n| win::is_enabled_in(&subkey, n))
+            .unwrap()
+    );
 
     // Simulate a legacy v1.1.0/v1.3.0 entry.
     win::enable_in(
@@ -184,9 +193,10 @@ fn windows_registry_round_trips_and_migrates_legacy_in_isolated_test_subkey() {
         &[],
     )
     .unwrap();
-    assert!(cfg
-        .is_enabled_with(|n| win::is_enabled_in(&subkey, n))
-        .unwrap());
+    assert!(
+        cfg.is_enabled_with(|n| win::is_enabled_in(&subkey, n))
+            .unwrap()
+    );
 
     // Enabling canonical migrates and deletes the legacy value.
     cfg.enable_with(
@@ -196,27 +206,31 @@ fn windows_registry_round_trips_and_migrates_legacy_in_isolated_test_subkey() {
     .unwrap();
     assert!(win::is_enabled_in(&subkey, "com.xcmm.wonton.test").unwrap());
     assert!(!win::is_enabled_in(&subkey, "WontonLegacyTest").unwrap());
-    assert!(win::matches_in(
-        &subkey,
-        "com.xcmm.wonton.test",
-        Path::new(r"C:\Program Files\Wonton\Wonton.exe"),
-        &["--minimized".to_owned()],
-    )
-    .unwrap());
+    assert!(
+        win::matches_in(
+            &subkey,
+            "com.xcmm.wonton.test",
+            Path::new(r"C:\Program Files\Wonton\Wonton.exe"),
+            &["--minimized".to_owned()],
+        )
+        .unwrap()
+    );
 
     // `sync_if_enabled` upgrades a non-silent canonical entry to `--silent`.
     let silent_cfg = AutoStartConfig::new("com.xcmm.wonton.test")
         .with_legacy_name("WontonLegacyTest")
         .with_exe_path(r"C:\Program Files\Wonton\Wonton.exe")
         .with_silent_arg();
-    assert!(silent_cfg
-        .sync_if_enabled_with(
-            |n| win::is_enabled_in(&subkey, n),
-            |n, exe, args| win::matches_in(&subkey, n, exe, args),
-            |n, exe, args| win::enable_in(&subkey, n, exe, args),
-            |n| win::disable_in(&subkey, n),
-        )
-        .unwrap());
+    assert!(
+        silent_cfg
+            .sync_if_enabled_with(
+                |n| win::is_enabled_in(&subkey, n),
+                |n, exe, args| win::matches_in(&subkey, n, exe, args),
+                |n, exe, args| win::enable_in(&subkey, n, exe, args),
+                |n| win::disable_in(&subkey, n),
+            )
+            .unwrap()
+    );
     assert_eq!(
         win::read_value_in(&subkey, "com.xcmm.wonton.test")
             .unwrap()
@@ -224,14 +238,16 @@ fn windows_registry_round_trips_and_migrates_legacy_in_isolated_test_subkey() {
         Some(r#""C:\Program Files\Wonton\Wonton.exe" --silent"#)
     );
     // Calling sync a second time is a no-op.
-    assert!(!silent_cfg
-        .sync_if_enabled_with(
-            |n| win::is_enabled_in(&subkey, n),
-            |n, exe, args| win::matches_in(&subkey, n, exe, args),
-            |n, exe, args| win::enable_in(&subkey, n, exe, args),
-            |n| win::disable_in(&subkey, n),
-        )
-        .unwrap());
+    assert!(
+        !silent_cfg
+            .sync_if_enabled_with(
+                |n| win::is_enabled_in(&subkey, n),
+                |n, exe, args| win::matches_in(&subkey, n, exe, args),
+                |n, exe, args| win::enable_in(&subkey, n, exe, args),
+                |n| win::disable_in(&subkey, n),
+            )
+            .unwrap()
+    );
 
     // Re-add legacy value and verify `disable` removes both.
     win::enable_in(
@@ -247,14 +263,16 @@ fn windows_registry_round_trips_and_migrates_legacy_in_isolated_test_subkey() {
     // Second disable is idempotent.
     cfg.disable_with(|n| win::disable_in(&subkey, n)).unwrap();
     // Disabled entry is not re-enabled by `sync_if_enabled`.
-    assert!(!silent_cfg
-        .sync_if_enabled_with(
-            |n| win::is_enabled_in(&subkey, n),
-            |n, exe, args| win::matches_in(&subkey, n, exe, args),
-            |n, exe, args| win::enable_in(&subkey, n, exe, args),
-            |n| win::disable_in(&subkey, n),
-        )
-        .unwrap());
+    assert!(
+        !silent_cfg
+            .sync_if_enabled_with(
+                |n| win::is_enabled_in(&subkey, n),
+                |n, exe, args| win::matches_in(&subkey, n, exe, args),
+                |n, exe, args| win::enable_in(&subkey, n, exe, args),
+                |n| win::disable_in(&subkey, n),
+            )
+            .unwrap()
+    );
 }
 
 #[test]

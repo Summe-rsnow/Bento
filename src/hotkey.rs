@@ -11,7 +11,7 @@ use nsh_core::platform::Os;
 use nsh_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{self, bento_locale_untracked, BentoLocale, CopyKey};
+use crate::i18n::{self, BentoLocale, CopyKey, bento_locale_untracked};
 use crate::ui::ValueTone;
 
 /// Persistent configuration for an application-wide global hotkey.
@@ -236,7 +236,11 @@ mod tests {
     #[test]
     fn hotkey_validation_accepts_valid_and_rejects_invalid() {
         assert!(HotkeyBinding::new(true, "alt+space").validate().is_ok());
-        assert!(HotkeyBinding::new(true, " ctrl+shift+space ").validate().is_ok());
+        assert!(
+            HotkeyBinding::new(true, " ctrl+shift+space ")
+                .validate()
+                .is_ok()
+        );
         assert!(HotkeyBinding::new(true, "ctrl+alt+f").validate().is_ok());
         assert!(HotkeyBinding::new(true, "mod+k").validate().is_ok());
 
@@ -282,19 +286,20 @@ mod tests {
             HotkeyStatus::Conflict("Alt+Space".into()).tone(),
             ValueTone::Warn
         );
-        assert_eq!(
-            HotkeyStatus::Invalid("bad".into()).tone(),
-            ValueTone::Bad
-        );
+        assert_eq!(HotkeyStatus::Invalid("bad".into()).tone(), ValueTone::Bad);
 
         assert!(!HotkeyStatus::Disabled.label().is_empty());
         assert!(!HotkeyStatus::Registering.label().is_empty());
-        assert!(HotkeyStatus::Registered("Alt+Space".into())
-            .label()
-            .contains("Alt+Space"));
-        assert!(HotkeyStatus::Conflict("Alt+Space".into())
-            .label()
-            .contains("Alt+Space"));
+        assert!(
+            HotkeyStatus::Registered("Alt+Space".into())
+                .label()
+                .contains("Alt+Space")
+        );
+        assert!(
+            HotkeyStatus::Conflict("Alt+Space".into())
+                .label()
+                .contains("Alt+Space")
+        );
         assert!(!HotkeyStatus::Invalid("bad".into()).label().is_empty());
     }
 }

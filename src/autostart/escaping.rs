@@ -44,7 +44,9 @@ pub(super) fn strip_windows_verbatim_prefix(raw: &str) -> String {
 pub(super) fn quote_windows_arg(arg: &str, always_quote: bool) -> String {
     let needs_quotes = always_quote
         || arg.is_empty()
-        || arg.chars().any(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '"'));
+        || arg
+            .chars()
+            .any(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '"'));
     if !needs_quotes {
         return arg.to_owned();
     }
@@ -154,10 +156,7 @@ pub(super) fn render_macos_plist(label: &str, exe: &Path, args: &[String]) -> St
         xml_escape(&exe.to_string_lossy())
     ));
     for arg in args {
-        program_args.push_str(&format!(
-            "        <string>{}</string>\n",
-            xml_escape(arg)
-        ));
+        program_args.push_str(&format!("        <string>{}</string>\n", xml_escape(arg)));
     }
 
     format!(

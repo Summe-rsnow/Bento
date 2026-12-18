@@ -5,7 +5,7 @@ use std::time::Duration;
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
-use crate::ui::{notice_toast, ValueTone};
+use crate::ui::{ValueTone, notice_toast};
 
 /// Screen edge where a floating notice toast is anchored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
