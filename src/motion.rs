@@ -6,6 +6,7 @@
 
 use nsh_core::prelude::*;
 use nsh_core::{LayoutAnimation, LayoutCurve, LayoutTransition};
+use serde::{Deserialize, Serialize};
 
 /// `I` (Instant): focus rings, disabled states, hit-testing, and 1:1 drag tracking.
 pub const INSTANT_MS: f32 = 0.0;
@@ -108,6 +109,67 @@ impl MotionToken {
 #[derive(Default, Clone, Copy)]
 struct SimulatedReduceMotion(bool);
 
+/// User-configurable 3-state motion preference (`System` / `Full` / `Reduced`).
+///
+/// Combines with the OS `reduce_motion()` setting:
+/// - `System`: follows OS `reduce_motion()`
+/// - `Full`: enables full motion unless OS accessibility forces reduced motion
+/// - `Reduced`: forces reduced motion and disables glass effects regardless of OS setting
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MotionPreference {
+    #[default]
+    System,
+    Full,
+    Reduced,
+}
+
+impl MotionPreference {
+    /// Parses a persisted string key (`"system"`, `"full"`, or `"reduced"`).
+    pub fn from_key(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "full" => Self::Full,
+            "reduced" | "reduce" => Self::Reduced,
+            _ => Self::System,
+        }
+    }
+
+    /// Canonical lowercase persistence key.
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Full => "full",
+            Self::Reduced => "reduced",
+        }
+    }
+}
+
+nsh_core::static_reactive!(MotionPreference: MotionPreference);
+
+#[derive(Default, Clone, Copy)]
+struct AppMotionPreference(MotionPreference);
+
+/// Updates the surface-global [`MotionPreference`].
+pub fn set_motion_preference(pref: MotionPreference) {
+    if let Some(sig) = try_global::<AppMotionPreference>() {
+        sig.set(AppMotionPreference(pref));
+    }
+}
+
+/// Reactively reads the surface-global [`MotionPreference`] (defaults to [`MotionPreference::System`]).
+pub fn motion_preference() -> MotionPreference {
+    try_global::<AppMotionPreference>()
+        .map(|s| s.get().0)
+        .unwrap_or_default()
+}
+
+/// Reads the surface-global [`MotionPreference`] without creating a reactive subscription.
+pub fn motion_preference_untracked() -> MotionPreference {
+    try_global::<AppMotionPreference>()
+        .map(|s| s.get_untracked().0)
+        .unwrap_or_default()
+}
+
 /// Enables or clears an in-surface simulated `reduce_motion` override (useful in
 /// the component gallery and tests). System `reduce_motion()` always takes precedence:
 /// setting simulation to `false` never disables OS-level reduced motion.
@@ -124,13 +186,41 @@ pub fn simulated_reduce_motion() -> bool {
         .unwrap_or(false)
 }
 
-/// Reactively returns `true` when either the OS [`reduce_motion()`] or the
-/// surface-global [`set_simulated_reduce_motion`] flag is enabled.
+/// Reactively returns `true` when OS [`reduce_motion()`], [`set_simulated_reduce_motion`],
+/// or [`MotionPreference::Reduced`] is active.
 ///
 /// Always call this inside reactive closures (`move || ...`, `style_with`, `effect`)
 /// rather than snapshotting once at component mount.
 pub fn is_reduced_motion() -> bool {
-    reduce_motion() || simulated_reduce_motion()
+    reduce_motion()
+        || simulated_reduce_motion()
+        || motion_preference() == MotionPreference::Reduced
+}
+
+/// Reactively returns `true` when progressive glass materials (`GlassEffect`) may be
+/// rendered; falls back to `false` whenever [`is_reduced_motion()`] is active so callers
+/// render high-contrast translucent solid backgrounds instead.
+pub fn is_glass_enabled() -> bool {
+    !is_reduced_motion()
+}
+
+/// Returns `glass` when [`is_glass_enabled()`] is true, or `GlassEffect::None` otherwise.
+pub fn effective_glass(glass: impl Into<nsh_core::Glass>) -> nsh_core::Glass {
+    if is_glass_enabled() {
+        glass.into()
+    } else {
+        nsh_core::GlassEffect::None.into()
+    }
+}
+
+/// Returns `ScreenAnimation::Shared` when motion is enabled, or `ScreenAnimation::None`
+/// under [`is_reduced_motion()`].
+pub fn shared_screen_animation() -> ScreenAnimation {
+    if is_reduced_motion() {
+        ScreenAnimation::None
+    } else {
+        ScreenAnimation::Shared
+    }
 }
 
 /// Returns `0.0` when [`is_reduced_motion()`] is active, otherwise `ms`.
@@ -222,6 +312,34 @@ pub fn sheet_enter_motion() -> MotionSpec {
 /// Critically damped spring (`no overshoot`) for drag-release settles (`D`).
 pub fn drag_release_spring() -> Spring {
     Spring::new(DRAG_RELEASE_MAX_MS)
+}
+
+/// Critically damped drag-release spring (`D`) seeded with initial pointer `velocity` (pt/s).
+pub fn drag_release_spring_with_velocity(velocity: f32) -> Spring {
+    let mut s = drag_release_spring();
+    s.velocity = Some(velocity);
+    s
+}
+
+/// Crisp critically damped physical spring (`P`) for tactile button press settle.
+pub fn press_spring(velocity: Option<f32>) -> Spring {
+    let mut s = Spring::new(140.0).damping_ratio(1.0);
+    s.velocity = velocity;
+    s
+}
+
+/// Critically damped physical spring (`S`) for sliding selection pills, tab indicators, and switches.
+pub fn selection_spring(velocity: Option<f32>) -> Spring {
+    let mut s = Spring::new(200.0).damping_ratio(1.0);
+    s.velocity = velocity;
+    s
+}
+
+/// Smooth critically damped physical spring (`O`/`D`) for bottom sheets and reader drawers.
+pub fn sheet_spring(velocity: Option<f32>) -> Spring {
+    let mut s = Spring::new(280.0).damping_ratio(1.0);
+    s.velocity = velocity;
+    s
 }
 
 #[cfg(test)]
@@ -322,5 +440,99 @@ mod tests {
 
         let sp = drag_release_spring();
         assert!(sp.stiffness > 0.0 && sp.damping > 0.0);
+
+        let press = press_spring(Some(120.0));
+        assert!(press.stiffness > 0.0 && press.damping > 0.0);
+        assert_eq!(press.velocity, Some(120.0));
+
+        let sel = selection_spring(None);
+        assert!(sel.stiffness > 0.0 && sel.damping > 0.0);
+        assert_eq!(sel.velocity, None);
+
+        let sheet = sheet_spring(Some(-320.0));
+        assert!(sheet.stiffness > 0.0 && sheet.damping > 0.0);
+        assert_eq!(sheet.velocity, Some(-320.0));
+    }
+
+    #[test]
+    fn motion_preference_respects_user_reduced_and_os_override() {
+        assert_eq!(MotionPreference::from_key("full"), MotionPreference::Full);
+        assert_eq!(MotionPreference::from_key("reduced"), MotionPreference::Reduced);
+        assert_eq!(MotionPreference::from_key("unknown"), MotionPreference::System);
+        assert_eq!(MotionPreference::Reduced.as_key(), "reduced");
+
+        let mut core = Core::new(ApproxTextEngine, size(px(400.0), px(300.0)));
+        let mut env = Environment::default();
+        env.reduce_motion = false;
+        core.set_environment(env.clone());
+
+        #[component]
+        fn PrefProbe() -> impl IntoElement {
+            view()
+                .test_id("set-reduced")
+                .on_press(|| set_motion_preference(MotionPreference::Reduced))
+                .child(
+                    view()
+                        .test_id("set-full")
+                        .on_press(|| set_motion_preference(MotionPreference::Full)),
+                )
+                .child(text(move || {
+                    format!(
+                        "pref:{}:reduced:{}:glass:{}",
+                        motion_preference().as_key(),
+                        is_reduced_motion(),
+                        is_glass_enabled(),
+                    )
+                }))
+        }
+
+        core.mount_root(&Root::of::<PrefProbe>());
+        let init = core.commit().unwrap();
+        let has_text = |b: &MountBatch, expected: &str| {
+            b.items
+                .iter()
+                .any(|i| matches!(i, MountItem::Text { text, .. } if text.text == expected))
+        };
+        assert!(has_text(&init, "pref:system:reduced:false:glass:true"));
+
+        let red_id = init
+            .items
+            .iter()
+            .find_map(|i| match i {
+                MountItem::ViewProps { id, props }
+                    if props.test_id.as_deref() == Some("set-reduced") =>
+                {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .unwrap();
+        core.component_event(red_id, EventKind::Press, &EventPayload::Press(PressEvent::default()));
+        core.run_component_tasks();
+        let after_red = core.commit().unwrap();
+        assert!(has_text(&after_red, "pref:reduced:reduced:true:glass:false"));
+
+        let full_id = init
+            .items
+            .iter()
+            .find_map(|i| match i {
+                MountItem::ViewProps { id, props }
+                    if props.test_id.as_deref() == Some("set-full") =>
+                {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .unwrap();
+        core.component_event(full_id, EventKind::Press, &EventPayload::Press(PressEvent::default()));
+        core.run_component_tasks();
+        let after_full = core.commit().unwrap();
+        assert!(has_text(&after_full, "pref:full:reduced:false:glass:true"));
+
+        // OS reduce_motion always wins even if preference is Full.
+        env.reduce_motion = true;
+        core.set_environment(env);
+        let os_wins = core.commit().unwrap();
+        assert!(has_text(&os_wins, "pref:full:reduced:true:glass:false"));
     }
 }
