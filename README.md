@@ -43,9 +43,9 @@
 |---|---|
 | `ui` | 100% 语义化 `theme()` 组件层（按钮、表单、滑块、导航/移动端底栏、菜单、气泡、弹窗、底部动作表、进度条、骨架屏、异步四态壳、设置行 `setting_row`、`section_title_with_icon`、`close_behavior_selector`/`radio_group`、`accent_color_picker` 与焦点环），零硬编码色值 |
 | `ui::icons` | `build.rs` 自动扫描 `assets/icons/*.svg` 的统一 24×24 矢量图标库（支持 `by_name` / `svg_icon_by_name` 按名消费）、`brand_mark_svg` 与 `CachedTrayIcon` |
-| `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、Edge-to-Edge 移动端壳原语（`mobile_top_bar`、`mobile_top_bar_with_below`、`mobile_touch_icon`、`floating_dock`、`floating_dock_item`、`mobile_aware_notice_overlay`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与安全文件管理器定位（Windows 直调 `ShellExecuteW`） |
-| `responsive` | 跨平台安全区域与密度原语（`SafeInsets`、`effective_safe_insets`、`ViewportClass`、`LayoutMetrics`、`bottom_scroll_clearance`、`bottom_scroll_clearance_or`、`page_horizontal_padding`，均已重导出至 `bento::shell::*`） |
-| `theme_accent` | 动态主题色派生引擎（6 套预设 + 自定义 `#RRGGBB`），自动生成明暗全套背景/卡片/侧边栏/边框/强调色语义 Token |
+| `shell` | 隐藏标题栏窗口壳、移动端平台检测（`is_mobile_platform`）、Edge-to-Edge 移动端壳原语（`mobile_top_bar`、`mobile_top_bar_with_below`、`mobile_touch_icon`、`floating_dock`、`floating_dock_item`、`mobile_aware_notice_overlay`）、窗口尺寸/位置记忆、浅/深/跟随系统主题切换、静默启动、托盘、关闭策略与 NSH `0.10.0` 原生文件操作（`open_path` / `reveal_path` / `pick_save_path` / `move_to_trash`） |
+| `responsive` | 跨平台安全区域、响应式网格与密度原语（`SafeInsets`、`effective_safe_insets`、`ViewportClass`、`LayoutMetrics`、`CardGridSpec`、`CardSize`、`page_scroll_body`、`page_scroll_body_adaptive`、`bottom_scroll_clearance`、`bottom_scroll_clearance_or`、`page_horizontal_padding`，均已重导出至 `bento::shell::*`） |
+| `theme_accent` | 动态主题色派生引擎（`accent = "system"` Android 13+ Material You 动态取色与桌面实时跟随 + 6 套预设 + 自定义 `#RRGGBB`），配合 `bind_accent_theme` 与全局字号缩放 `apply_font_scale`（`setFontScale`）生成明暗语义 Token |
 | `notifications` | 跨平台系统通知与静默限流进度通知、应用角标封装 |
 | `system_status` | 跨平台本地时间（`HH:MM`）与电池电量/充电状态读取（Windows / macOS / Linux / Android） |
 | `i18n` | 资源化 `assets/locales/*.json` 简体中文 / English 实时双语切换与可复用 `LocaleCatalog` 加载器 |
@@ -56,8 +56,8 @@
 | `format` | 字节体积、千分位计数、Windows `FILETIME` 本地时间格式化与跨平台安全文件名清洗（`sanitize_filename_segment`） |
 | `testing` | 轻量内存存储后端 `MemoryStorage`（`StorageBackend`），供单元测试与 `nsh_testing::Headless` 复用 |
 | `settings_store` | 统一跨应用配置存储（`AppSettingsStore` / `AppSettingsData`）：持久化主题模式、动态强调色、字号缩放、语言、关闭行为、动效偏好与快捷键 |
-| `keymap` | 桌面快捷键注册表与可视化录入（`shortcut_recorder_button` / `keymap_settings_card`），自动屏蔽保留键并解决冲突 |
-| `motion` | Motion 2.1 物理弹簧预设（`press_spring` / `selection_spring` / `sheet_spring` / `drag_release_spring_with_velocity`）、3 态 `MotionPreference` 与毛玻璃 `effective_glass` 回退 |
+| `keymap` | 桌面快捷键注册表、侧键导航（`bind_aux_navigation`）与可视化按键录制/解绑（`shortcut_recorder_button` / `keymap_settings_card`），自动屏蔽保留键并解决冲突 |
+| `motion` | Motion 2.1 物理弹簧预设（`press_spring` / `selection_spring` / `sheet_spring` / `drag_release_spring_with_velocity`）、3 态 `MotionPreference`、全局触感开关（`haptics_enabled` / `trigger_haptic`）与毛玻璃 `effective_glass` 回退 |
 | `theme.json` | 家族共用浅色 / 深色语义色 Token（`DEFAULT_THEME_JSON`） |
 
 ---
@@ -82,13 +82,16 @@ bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.1.4" }
 cargo test
 ```
 
-### 📱 移动端 / 双端 Shell 原语（`v1.12.0`）
+### 📱 移动端 / 双端 Shell 与自适应容器原语
 
-双端应用（`Matcha`、`Mango`）可直接从 `bento::shell::*` 复用自适应移动端原语：
+双端应用（`Matcha`、`Mango`）可直接从 `bento::shell::*` 与 `bento::ui::*` 复用自适应原语：
 
-- `mobile_top_bar` / `mobile_top_bar_with_below`：Edge-to-Edge 顶部栏，自动避让状态栏 / 刘海安全区及横向挖孔边距。
-- `mobile_touch_icon`：44pt 圆形触摸图标按钮（支持静态或响应式 `accessibility_label`、`reduce_motion()` 与 `focus_visible`）。
-- `floating_dock` / `floating_dock_item`：底部悬浮胶囊导航栏（`62×48pt` 触摸热区、`99+` 徽章封顶、圆角避让与滚动显隐动效）。
+- `mobile_top_bar` / `mobile_top_bar_with_below`：Edge-to-Edge 顶部栏，自动避让状态栏 / 刘海安全区及横向挖孔边距，左侧容器内置溢出保护。
+- `mobile_touch_icon`：紧凑圆形触摸图标按钮（支持静态或响应式 `accessibility_label`、旋转 busy 态、`is_reduced_motion()`、`focus_visible` 与弹簧按压过渡）。
+- `floating_dock` / `floating_dock_item` / `DockScrollTracker`：底部悬浮胶囊导航栏（共享弹簧选中胶囊、防抖滚动隐显、触觉反馈与圆角/手势条避让）。
+- `bottom_sheet` / `adaptive_popover_or_sheet` / `action_sheet`：基于原生 `nsh_base::sheet()` 的底部抽屉（连续遮罩插值、惯性拖拽关闭与 Android 13+ 预测性返回）。
+- `sliding_tab_strip` / `horizontal_fading_scroll`：共享弹簧滑块标签栏与 `fadingEdgeLength` 渐隐横向滚动容器。
+- `CardGridSpec` / `CardSize` / `page_scroll_body`：自适应多列网格（手机/平板自动扩列）与贴边滚动壳（内边距置入 `scroll()` 内）。
 - `mobile_aware_notice_overlay`：移动端自动抬升至悬浮底栏之上的全局通知浮层（`z_index(60)` + `PointerEvents::BoxNone`）。
 - `bottom_scroll_clearance` / `bottom_scroll_clearance_or` / `page_horizontal_padding`：页面底部滚动避让与横向安全内边距。
 
