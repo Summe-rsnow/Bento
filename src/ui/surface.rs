@@ -727,26 +727,36 @@ pub fn table_header_cell(
 /// Semantic single-value scroll container placing horizontal/bottom padding inside the scroll
 /// viewport so overlay scrollbars stay flush against the outer edge (`ISSUE-011`).
 pub fn page_scroll_body(pad_x: f32, pad_bottom: f32, content: impl IntoElement) -> Scroll {
-    scroll().w_full().flex_1().min_h(px(0.0)).child(
-        view()
-            .w_full()
-            .px(px(pad_x))
-            .pb(px(pad_bottom))
-            .child(content),
-    )
+    scroll()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .child(
+            view()
+                .w_full()
+                .px(px(pad_x))
+                .pb(px(pad_bottom))
+                .child(content),
+        )
 }
 
 /// Adaptive variant of [`page_scroll_body`] reading [`crate::responsive::page_horizontal_padding`]
 /// and [`crate::responsive::bottom_scroll_clearance`] reactively (`ISSUE-011`).
 pub fn page_scroll_body_adaptive(content: impl IntoElement) -> Scroll {
-    scroll().w_full().flex_1().min_h(px(0.0)).child(
-        view()
-            .w_full()
-            .pl(move || px(crate::responsive::page_horizontal_padding().0))
-            .pr(move || px(crate::responsive::page_horizontal_padding().1))
-            .pb(move || px(crate::responsive::bottom_scroll_clearance()))
-            .child(content),
-    )
+    scroll()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .child(
+            view()
+                .w_full()
+                .pl(move || px(crate::responsive::page_horizontal_padding().0))
+                .pr(move || px(crate::responsive::page_horizontal_padding().1))
+                .pb(move || px(crate::responsive::bottom_scroll_clearance()))
+                .child(content),
+        )
 }
 
 /// Virtualized-safe table/list row shell using [`ControlDensity`] height, `H` hover wash,

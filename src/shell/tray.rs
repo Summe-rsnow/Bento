@@ -124,7 +124,9 @@ pub fn confirm_close_dialog(
                     ),
             )
             .child(
-                view()
+                nsh_base::radio_group()
+                    .axis(nsh_core::geometry::Axis::Vertical)
+                    .w_full()
                     .gap_2()
                     .child(radio_option_labeled(
                         move || chosen_tray.get(),

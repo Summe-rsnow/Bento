@@ -14,7 +14,7 @@ on:
         required: true
       nsh-version:
         type: string
-        default: v0.10.0
+        default: v0.11.0
       customize-innosetup:
         type: boolean
         default: true
@@ -109,6 +109,7 @@ jobs:
           end;
           "@
 
+          $uninstallPattern = '(?ms)^procedure CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\);.*?^end;\s*$'
           $issFiles = @(Get-ChildItem ".nsh/out/*.iss")
           if ($issFiles.Count -eq 0) {
             throw "No .iss files found under .nsh/out/"
@@ -138,9 +139,12 @@ jobs:
               $issContent = $issContent -replace '(?m)^\[Setup\]\r?$', "[Setup]`r`nMinVersion=$env:MIN_WINDOWS"
             }
 
-            $uninstallPattern = '(?ms)^procedure CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\);.*?^end;\s*$'
-            if ($issContent -match $uninstallPattern) {
-              $issContent = [regex]::Replace($issContent, $uninstallPattern, $uninstallCode)
+            $uninstallMatch = [regex]::Match($issContent, $uninstallPattern)
+            if ($uninstallMatch.Success) {
+              $preservedRegLines = @([regex]::Matches($uninstallMatch.Value, '(?m)^\s*RegDeleteKeyIncludingSubkeys\([^\r\n]+\);\s*$') | ForEach-Object { "  " + $_.Value.Trim() })
+              $preservedBlock = if ($preservedRegLines.Count -gt 0) { ($preservedRegLines -join "`r`n") + "`r`n" } else { "" }
+              $effectiveUninstallCode = $uninstallCode -replace '(?m)^(\s*Exe := ExpandConstant)', ($preservedBlock + '$1')
+              $issContent = [regex]::Replace($issContent, $uninstallPattern, $effectiveUninstallCode)
             }
             Set-Content -Path $_.FullName -Value $issContent -Encoding UTF8
 

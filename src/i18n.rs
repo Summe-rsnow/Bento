@@ -180,6 +180,9 @@ pub fn bento_locale_untracked() -> BentoLocale {
 pub fn set_bento_locale(locale: BentoLocale) {
     if let Some(sig) = try_global::<BentoLocaleState>() {
         sig.set(BentoLocaleState(locale));
+        if let Some(nsh_locale) = nsh_core::platform::Locale::parse(locale.as_code()) {
+            nsh_core::i18n::set_locale(Some(nsh_locale));
+        }
     }
 }
 

@@ -1,8 +1,9 @@
 //! Shared settings layout primitives: setting rows, icon section titles,
 //! close-behavior selectors, and accent-color pickers.
 
-use nsh_base::{button as base_button, theme};
+use nsh_base::{button as base_button, radio_group, theme};
 use nsh_core::color::Hsla;
+use nsh_core::geometry::Axis;
 use nsh_core::prelude::*;
 
 use crate::i18n::{self, BentoLocale, CopyKey, bento_locale};
@@ -143,7 +144,7 @@ pub fn close_behavior_selector(
 }
 
 /// Stacked 3-option radio group (`Ask` / `Tray` / `Exit`) with localized descriptions
-/// and arrow-key navigation for [`CloseBehavior`].
+/// and native roving arrow-key navigation via `nsh_base::radio_group()`.
 pub fn close_behavior_radio_group(
     current: impl Fn() -> CloseBehavior + Copy + 'static,
     on_change: impl Fn(CloseBehavior) + Copy + 'static,
@@ -158,21 +159,10 @@ pub fn close_behavior_radio_group(
             move || on_change(behavior),
         )
     };
-    view()
-        .role(AccessibilityRole::Radiogroup)
+    radio_group()
+        .axis(Axis::Vertical)
         .w_full()
         .gap_2()
-        .on_key_down(move |ev: &KeyEvent| {
-            let step: isize = match ev.key.as_str() {
-                "ArrowDown" | "ArrowRight" => 1,
-                "ArrowUp" | "ArrowLeft" => -1,
-                _ => return,
-            };
-            let order = [CloseBehavior::Ask, CloseBehavior::Tray, CloseBehavior::Exit];
-            let cur_idx = order.iter().position(|b| *b == current()).unwrap_or(0) as isize;
-            let next_idx = (cur_idx + step).rem_euclid(order.len() as isize) as usize;
-            on_change(order[next_idx]);
-        })
         .child(option(CloseBehavior::Ask, CopyKey::CloseBehaviorAskDesc))
         .child(option(CloseBehavior::Tray, CopyKey::CloseBehaviorTrayDesc))
         .child(option(CloseBehavior::Exit, CopyKey::CloseBehaviorExitDesc))
@@ -384,6 +374,7 @@ pub fn accent_color_picker(
                                 CopyKey::AccentCustomPlaceholder,
                             ))
                         })
+                        .auto_correct(false)
                         .on_submit(move |_: &str| apply_submit()),
                     ),
                 )

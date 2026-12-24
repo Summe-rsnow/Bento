@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use nsh_base::{Input, SliderValue, button, input, slider as base_slider, switch, theme};
+use nsh_base::{Input, SliderValue, button, input, radio, slider as base_slider, switch, theme};
 use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
@@ -178,6 +178,7 @@ fn build_search_input(
     let mut field = input()
         .value(value)
         .on_change(on_change)
+        .auto_correct(false)
         .placeholder(placeholder)
         .app_class("placeholder:text-muted-foreground")
         .label(accessibility_label)
@@ -345,6 +346,7 @@ pub fn tag_input(
         .child(
             input()
                 .value(move || draft.get())
+                .auto_correct(false)
                 .placeholder(placeholder)
                 .app_class("placeholder:text-muted-foreground")
                 .submit_behavior(SubmitBehavior::Submit)
@@ -580,10 +582,13 @@ fn build_radio_option<M>(
     accessibility_label: impl nsh_core::element::IntoProp<Option<SharedString>, M>,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    button()
-        .on_press(on_press)
-        .role(Some(AccessibilityRole::Radio))
-        .selected(selected)
+    radio()
+        .checked(selected)
+        .on_change(move |checked: &bool| {
+            if *checked {
+                on_press();
+            }
+        })
         .accessibility_label(accessibility_label)
         .w_full()
         .px_3()

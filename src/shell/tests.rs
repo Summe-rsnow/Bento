@@ -3,9 +3,7 @@ use std::path::Path;
 use nsh_core::desktop::WindowMode;
 use nsh_core::prelude::*;
 
-use super::launcher::{
-    linux_reveal_dir, validate_local_file_path, windows_fallback_dir, windows_select_raw_arg,
-};
+use super::launcher::{existing_fallback_dir, validate_local_file_path};
 use super::*;
 
 fn make_placement(x: f32, y: f32, w: f32, h: f32) -> nsh_core::desktop::WindowPlacement {
@@ -97,48 +95,20 @@ fn validates_window_placement_bounds_and_minimums() {
 }
 
 #[test]
-fn windows_reveal_formats_select_arg_and_handles_roots() {
+fn existing_fallback_dir_handles_missing_files_and_roots() {
     let dir = std::env::temp_dir();
-    let file = dir.join("bento_reveal_probe.txt");
-    std::fs::write(&file, b"ok").expect("create temp probe file");
-    let raw = windows_select_raw_arg(&file).expect("raw /select arg");
-    assert!(raw.starts_with("/select,\""));
-    assert!(raw.ends_with('"'));
-    assert!(!raw["/select,".len()..].contains('/'));
-    let _ = std::fs::remove_file(&file);
-
-    // Existing path with forward slashes gets normalized to backslashes.
-    let forward_path_str = file.to_string_lossy().replace('\\', "/");
-    std::fs::write(&file, b"ok").expect("recreate temp probe file");
-    let raw_forward =
-        windows_select_raw_arg(Path::new(&forward_path_str)).expect("normalized /select arg");
-    assert!(raw_forward.starts_with("/select,\""));
-    assert!(!raw_forward["/select,".len()..].contains('/'));
-    let _ = std::fs::remove_file(&file);
-
-    // Missing file inside an existing parent directory falls back to the parent directory.
     let missing = dir.join("bento_missing_probe_99999.txt");
-    assert_eq!(windows_select_raw_arg(&missing), None);
-    assert_eq!(windows_fallback_dir(&missing), Some(dir.as_path()));
-
-    assert_eq!(windows_select_raw_arg(Path::new("")), None);
+    assert_eq!(existing_fallback_dir(&missing), Some(dir.as_path()));
+    assert_eq!(existing_fallback_dir(Path::new("")), None);
     #[cfg(windows)]
-    {
-        assert_eq!(windows_select_raw_arg(Path::new("C:\\")), None);
-        assert_eq!(
-            windows_fallback_dir(Path::new("C:\\")),
-            Some(Path::new("C:\\"))
-        );
-    }
-    #[cfg(not(windows))]
-    {
-        assert_eq!(windows_select_raw_arg(Path::new("/")), None);
-        assert_eq!(windows_fallback_dir(Path::new("/")), Some(Path::new("/")));
-    }
-    assert_eq!(linux_reveal_dir(Path::new("file.txt")), Path::new("."));
     assert_eq!(
-        linux_reveal_dir(Path::new("/tmp/test/file.txt")),
-        Path::new("/tmp/test")
+        existing_fallback_dir(Path::new("C:\\")),
+        Some(Path::new("C:\\"))
+    );
+    #[cfg(not(windows))]
+    assert_eq!(
+        existing_fallback_dir(Path::new("/")),
+        Some(Path::new("/"))
     );
 }
 

@@ -562,11 +562,12 @@ impl KeymapRegistry {
 }
 
 /// Reactive desktop keymap controller wrapping a [`KeymapRegistry`] + shortcut-recording
-/// isolation flag.
+/// isolation state (with mutual exclusion across multiple recorder buttons).
 #[derive(Clone, Copy)]
 pub struct DesktopKeymap {
     registry: Signal<KeymapRegistry>,
     recording: Signal<bool>,
+    recording_action: Signal<Option<String>>,
 }
 
 impl DesktopKeymap {
@@ -574,6 +575,7 @@ impl DesktopKeymap {
         Self {
             registry: signal(initial),
             recording: signal(false),
+            recording_action: signal(None),
         }
     }
 
@@ -636,10 +638,43 @@ impl DesktopKeymap {
     /// Suspends all bound desktop commands while a user is recording/editing a shortcut (`§00.5`).
     pub fn set_recording(&self, recording: bool) {
         self.recording.set(recording);
+        if !recording {
+            self.recording_action.set(None);
+        }
     }
 
     pub fn is_recording(&self) -> bool {
-        self.recording.get()
+        self.recording.get() || self.recording_action.with(|a| a.is_some())
+    }
+
+    /// Starts recording a shortcut exclusively for `action_id`, cancelling any previously
+    /// active recorder button bound to this keymap.
+    pub fn start_recording_action(&self, action_id: impl Into<String>) {
+        self.recording_action.set(Some(action_id.into()));
+        self.recording.set(true);
+    }
+
+    /// Stops recording only if `action_id` is the currently active recorder.
+    pub fn stop_recording_action(&self, action_id: &str) {
+        let matched = self
+            .recording_action
+            .with_untracked(|cur| cur.as_deref() == Some(action_id));
+        if matched {
+            self.recording_action.set(None);
+            self.recording.set(false);
+        }
+    }
+
+    /// Reactively returns whether `action_id` is the currently active recorder.
+    pub fn is_recording_action(&self, action_id: &str) -> bool {
+        self.recording_action
+            .with(|cur| cur.as_deref() == Some(action_id))
+    }
+
+    /// Untracked check for whether `action_id` is the currently active recorder.
+    pub fn is_recording_action_untracked(&self, action_id: &str) -> bool {
+        self.recording_action
+            .with_untracked(|cur| cur.as_deref() == Some(action_id))
     }
 }
 

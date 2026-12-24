@@ -215,6 +215,7 @@ pub fn hotkey_editor_with_presets(
             .flex_1()
             .min_w(px(0.0))
             .font_family(mono_font)
+            .auto_correct(false)
             .label(move || i18n::tr(bento_locale(), CopyKey::HotkeyInputA11y))
             .on_key_down(move |ev: &KeyEvent| {
                 if ev.key == "Escape" {

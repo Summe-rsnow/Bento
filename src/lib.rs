@@ -3,7 +3,6 @@
 
 #[cfg(feature = "autostart")]
 pub mod autostart;
-pub mod drag_list;
 pub mod format;
 pub mod hotkey;
 pub mod i18n;

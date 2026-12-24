@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use nsh_base::{button as base_button, theme};
+use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::hotkey::current_os;
@@ -39,12 +39,18 @@ pub fn shortcut_recorder_button(
     on_persisted_change: impl Fn() + Clone + 'static,
 ) -> impl IntoElement {
     let action_id = Rc::<str>::from(action_id.into());
-    let recording = signal(false);
     let feedback = signal(RecorderFeedback::None);
+    let pill_ref = element_ref();
+    let pill_ref_key = pill_ref;
 
     let aid_active = Rc::clone(&action_id);
     let aid_label = Rc::clone(&action_id);
     let aid_press = Rc::clone(&action_id);
+    let aid_blur = Rc::clone(&action_id);
+    let aid_border = Rc::clone(&action_id);
+    let aid_bg = Rc::clone(&action_id);
+    let aid_dyn = Rc::clone(&action_id);
+    let aid_cap = Rc::clone(&action_id);
     let aid_key = Rc::clone(&action_id);
     let aid_clear = Rc::clone(&action_id);
     let aid_clear_vis = Rc::clone(&action_id);
@@ -58,24 +64,30 @@ pub fn shortcut_recorder_button(
     let on_change_replace = on_persisted_change;
 
     let toggle_record = move || {
-        let next = !recording.get_untracked();
-        recording.set(next);
-        keymap.set_recording(next);
-        if next {
+        if keymap.is_recording_action_untracked(&aid_press) {
+            keymap.stop_recording_action(&aid_press);
+        } else {
+            keymap.start_recording_action(&*aid_press);
             feedback.set(RecorderFeedback::None);
+            pill_ref.focus();
         }
-        let _ = &aid_press;
     };
 
-    let capture_pill = base_button()
-        .on_press(toggle_record)
-        .selected(move || recording.get())
-        .accessibility_label(move || {
+    let capture_pill = view()
+        .element_ref(&pill_ref)
+        .focusable(true)
+        .role(AccessibilityRole::Button)
+        .cursor(Cursor::Pointer)
+        .on_press(move |_: &()| toggle_record())
+        .on_blur(move || {
+            keymap.stop_recording_action(&aid_blur);
+        })
+        .label(move || {
             let loc = bento_locale();
             let cur = keymap
                 .display_label(&aid_label)
                 .unwrap_or_else(|| i18n::tr(loc, CopyKey::KeymapUnbound).to_owned());
-            Some(SharedString::from(cur))
+            SharedString::from(cur)
         })
         .min_h(px(28.0))
         .px_2p5()
@@ -86,14 +98,14 @@ pub fn shortcut_recorder_button(
         .rounded(move || radius_tier(RadiusTier::Md))
         .border_1()
         .border_color(move || {
-            if recording.get() {
+            if keymap.is_recording_action(&aid_border) {
                 theme().ring
             } else {
                 theme().border
             }
         })
         .bg(move || {
-            if recording.get() {
+            if keymap.is_recording_action(&aid_bg) {
                 theme().accent
             } else {
                 theme().background
@@ -105,7 +117,7 @@ pub fn shortcut_recorder_button(
         .focus_visible(focus_ring)
         .child(dynamic(move || {
             let loc = bento_locale();
-            if recording.get() {
+            if keymap.is_recording_action(&aid_dyn) {
                 return text(i18n::tr(loc, CopyKey::KeymapPressKeys))
                     .text_xs()
                     .font_weight(FontWeight::MEDIUM)
@@ -119,13 +131,29 @@ pub fn shortcut_recorder_button(
         }));
 
     let capture_host = view()
+        .capture_keys(move || {
+            if keymap.is_recording_action(&aid_cap) {
+                nsh_core::KeyCapture::All
+            } else {
+                nsh_core::KeyCapture::None
+            }
+        })
         .on_key_down(move |ev: &KeyEvent| {
-            if !recording.get_untracked() {
+            if !keymap.is_recording_action_untracked(&aid_key) {
+                if (ev.key == "Enter" || ev.key == " ")
+                    && !ev.modifiers.ctrl
+                    && !ev.modifiers.alt
+                    && !ev.modifiers.cmd
+                    && !ev.modifiers.shift
+                {
+                    keymap.start_recording_action(&*aid_key);
+                    feedback.set(RecorderFeedback::None);
+                    pill_ref_key.focus();
+                }
                 return;
             }
             if ev.key == "Escape" {
-                recording.set(false);
-                keymap.set_recording(false);
+                keymap.stop_recording_action(&aid_key);
                 feedback.set(RecorderFeedback::None);
                 return;
             }
@@ -136,8 +164,7 @@ pub fn shortcut_recorder_button(
                 && !ev.modifiers.shift
             {
                 let _ = keymap.unbind(&aid_key);
-                recording.set(false);
-                keymap.set_recording(false);
+                keymap.stop_recording_action(&aid_key);
                 feedback.set(RecorderFeedback::None);
                 on_change_key();
                 return;
@@ -148,8 +175,7 @@ pub fn shortcut_recorder_button(
             };
             match keymap.rebind(&aid_key, &raw) {
                 Ok(()) => {
-                    recording.set(false);
-                    keymap.set_recording(false);
+                    keymap.stop_recording_action(&aid_key);
                     feedback.set(RecorderFeedback::None);
                     on_change_key();
                 }
@@ -160,8 +186,7 @@ pub fn shortcut_recorder_button(
                     normalized_shortcut,
                     ..
                 }) => {
-                    recording.set(false);
-                    keymap.set_recording(false);
+                    keymap.stop_recording_action(&aid_key);
                     feedback.set(RecorderFeedback::Conflict {
                         action_id,
                         existing_title_zh,
@@ -210,8 +235,7 @@ pub fn shortcut_recorder_button(
                         || false,
                         move || {
                             let _ = keymap.unbind(&aid);
-                            recording.set(false);
-                            keymap.set_recording(false);
+                            keymap.stop_recording_action(&aid);
                             feedback.set(RecorderFeedback::None);
                             cb();
                         },
@@ -232,8 +256,7 @@ pub fn shortcut_recorder_button(
                         || false,
                         move || {
                             let _ = keymap.reset_action(&aid);
-                            recording.set(false);
-                            keymap.set_recording(false);
+                            keymap.stop_recording_action(&aid);
                             feedback.set(RecorderFeedback::None);
                             cb();
                         },

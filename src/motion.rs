@@ -198,11 +198,11 @@ pub fn is_reduced_motion() -> bool {
 }
 
 /// Reactively returns `true` when progressive glass materials (`GlassEffect`) may be
-/// rendered; falls back to `false` on Android (where `Backdrop` software `Picture`
-/// capture interferes with native Stretch `EdgeEffect` overscroll) and whenever
-/// [`is_reduced_motion()`] is active.
+/// rendered; enabled on Android 13+ as well since NSH 0.11.0 fixed backdrop blur under
+/// held stretch overscroll (`#7331`) and moved shaders to a dedicated thread (`#7315`).
+/// Falls back to `false` whenever [`is_reduced_motion()`] is active.
 pub fn is_glass_enabled() -> bool {
-    !cfg!(target_os = "android") && !is_reduced_motion()
+    !is_reduced_motion()
 }
 
 static HAPTICS_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -254,6 +254,17 @@ pub fn shared_screen_animation() -> ScreenAnimation {
         ScreenAnimation::None
     } else {
         ScreenAnimation::Shared
+    }
+}
+
+/// Returns `ScreenAnimation::Slide` when motion is enabled, or `ScreenAnimation::None`
+/// under [`is_reduced_motion()`]. Explicit `Slide` keeps desktop `NavStack` transitions
+/// animated after NSH 0.11.0 changed `ScreenAnimation::Default` to instant on desktop (`#7443`).
+pub fn slide_screen_animation() -> ScreenAnimation {
+    if is_reduced_motion() {
+        ScreenAnimation::None
+    } else {
+        ScreenAnimation::Slide
     }
 }
 
@@ -541,10 +552,11 @@ mod tests {
                 )
                 .child(text(move || {
                     format!(
-                        "pref:{}:reduced:{}:glass:{}",
+                        "pref:{}:reduced:{}:glass:{}:slide:{:?}",
                         motion_preference().as_key(),
                         is_reduced_motion(),
                         is_glass_enabled(),
+                        slide_screen_animation(),
                     )
                 }))
         }
@@ -556,7 +568,10 @@ mod tests {
                 .iter()
                 .any(|i| matches!(i, MountItem::Text { text, .. } if text.text == expected))
         };
-        assert!(has_text(&init, "pref:system:reduced:false:glass:true"));
+        assert!(has_text(
+            &init,
+            "pref:system:reduced:false:glass:true:slide:Slide"
+        ));
 
         let red_id = init
             .items
@@ -579,7 +594,7 @@ mod tests {
         let after_red = core.commit().unwrap();
         assert!(has_text(
             &after_red,
-            "pref:reduced:reduced:true:glass:false"
+            "pref:reduced:reduced:true:glass:false:slide:None"
         ));
 
         let full_id = init
@@ -601,12 +616,18 @@ mod tests {
         );
         core.run_component_tasks();
         let after_full = core.commit().unwrap();
-        assert!(has_text(&after_full, "pref:full:reduced:false:glass:true"));
+        assert!(has_text(
+            &after_full,
+            "pref:full:reduced:false:glass:true:slide:Slide"
+        ));
 
         // OS reduce_motion always wins even if preference is Full.
         env.reduce_motion = true;
         core.set_environment(env);
         let os_wins = core.commit().unwrap();
-        assert!(has_text(&os_wins, "pref:full:reduced:true:glass:false"));
+        assert!(has_text(
+            &os_wins,
+            "pref:full:reduced:true:glass:false:slide:None"
+        ));
     }
 }

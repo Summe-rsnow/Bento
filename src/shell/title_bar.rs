@@ -1,7 +1,7 @@
 //! Title-bar frame, brand lockups, About button, appearance switcher, and autostart switch.
 
-use nsh_base::{button as base_button, theme};
-use nsh_core::element::desktop::title_bar;
+use nsh_base::{TitleBarElement, button as base_button, theme, title_bar as base_title_bar};
+use nsh_core::element::desktop::title_bar as window_title_bar;
 use nsh_core::prelude::*;
 
 #[cfg(feature = "autostart")]
@@ -15,47 +15,50 @@ use crate::ui::{
     IconKind, focus_ring, icon_action_with_tip, icons, segmented_icon_reactive, toolbar_separator,
 };
 
-/// Builds a draggable hidden-title-bar frame reserving native window-button insets.
+/// Builds a draggable hidden-title-bar frame backed by `nsh_base::title_bar()`.
 pub fn title_bar_shell(
     height: f32,
     left: impl IntoElement,
     center: impl IntoElement,
     right: impl IntoElement,
-) -> View {
-    view()
-        .window_drag(true)
-        .flex_row()
-        .items_center()
-        .gap_3()
-        .h(move || px(title_bar().top.0.max(height)))
-        .pl(move || px(title_bar().left.0 + 16.0))
-        .pr(move || px(title_bar().right.0 + 16.0))
+) -> TitleBarElement {
+    base_title_bar()
+        .h(move || px(window_title_bar().top.0.max(height)))
         .border_b_1()
         .border_color(move || theme().border)
-        .child(
-            view()
-                .flex_shrink_0()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .child(left),
-        )
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.0))
                 .flex_row()
                 .items_center()
-                .child(center),
-        )
-        .child(
-            view()
-                .window_drag(false)
-                .flex_shrink_0()
-                .flex_row()
-                .items_center()
-                .gap(px(6.0))
-                .child(right),
+                .gap_3()
+                .px(px(16.0))
+                .child(
+                    view()
+                        .flex_shrink_0()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(left),
+                )
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex_row()
+                        .items_center()
+                        .child(center),
+                )
+                .child(
+                    view()
+                        .window_drag(false)
+                        .flex_shrink_0()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(right),
+                ),
         )
 }
 

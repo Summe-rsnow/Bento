@@ -2864,6 +2864,43 @@ fn keymap_recorder_page_scroll_about_panel_and_sliding_tabs_render_and_interact(
             .any(|t| t == "请按下快捷键，Esc 取消" || t == "Press keys (Esc to cancel)")
     );
 
+    // Clicking the same recorder pill a second time must toggle recording back off.
+    let toggle_off_batch = press_node(&mut core, search_pill);
+    assert!(
+        texts_of(&toggle_off_batch).iter().any(|t| t == "F"),
+        "expected second click on same recorder pill to cancel recording"
+    );
+
+    // Re-enter recording on search_pill, then click a second recorder button to verify exclusivity.
+    let _ = press_node(&mut core, search_pill);
+    let settings_pill = find_a11y_label(&init, "Ctrl+,");
+    let switch_batch = press_node(&mut core, settings_pill);
+    let switch_texts = texts_of(&switch_batch);
+    assert!(
+        switch_texts.iter().any(|t| t == "F"),
+        "expected first recorder to exit recording mode and restore its keycap, got {switch_texts:?}"
+    );
+    assert!(
+        switch_texts
+            .iter()
+            .any(|t| t == "请按下快捷键，Esc 取消" || t == "Press keys (Esc to cancel)")
+    );
+
+    // Blurring the active recorder pill must exit recording mode cleanly.
+    assert!(
+        core.component_event(settings_pill, EventKind::Blur, &EventPayload::None),
+        "expected Blur on recorder pill to be handled"
+    );
+    core.run_component_tasks();
+    let blur_batch = core.commit().unwrap_or_default();
+    let blur_texts = texts_of(&blur_batch);
+    assert!(
+        blur_texts.iter().any(|t| t == ","),
+        "expected blurred recorder to restore its keycap, got {blur_texts:?}"
+    );
+
+    // Re-enter recording on search_pill and press Ctrl+K on capture_host to rebind.
+    let _ = press_node(&mut core, search_pill);
     let mut ev = nsh_core::KeyEvent::default();
     ev.key = "k".into();
     ev.code = "KeyK".into();
