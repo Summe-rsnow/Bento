@@ -759,6 +759,27 @@ pub fn page_scroll_body_adaptive(content: impl IntoElement) -> Scroll {
         )
 }
 
+/// Adaptive variant of [`page_scroll_body`] that also places
+/// [`crate::responsive::LayoutMetrics::page_padding`] (`12pt` mobile / `20pt` desktop) at the top
+/// of the scroll content, for full-height screens without a separate header spacer above the scroll
+/// viewport (so content clears the top bar at rest while still scrolling cleanly beneath it).
+pub fn page_scroll_body_adaptive_padded(content: impl IntoElement) -> Scroll {
+    scroll()
+        .w_full()
+        .flex_1()
+        .min_h(px(0.0))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .child(
+            view()
+                .w_full()
+                .pt(move || px(crate::responsive::LayoutMetrics::current().page_padding))
+                .pl(move || px(crate::responsive::page_horizontal_padding().0))
+                .pr(move || px(crate::responsive::page_horizontal_padding().1))
+                .pb(move || px(crate::responsive::bottom_scroll_clearance()))
+                .child(content),
+        )
+}
+
 /// Virtualized-safe table/list row shell using [`ControlDensity`] height, `H` hover wash,
 /// and `I` selection surface — zero per-row press scale or animations (`K03`).
 pub fn table_row_shell(

@@ -355,6 +355,17 @@ fn bottom_sheet_and_action_sheet_body_never_collapse_and_remain_clickable() -> R
     app.wait_for("Card Options")?;
     app.wait_for("Subtitle line")?;
     app.wait_for("Pin To Top")?;
+    let row_bounds = app
+        .screen()
+        .layout("Pin To Top")?
+        .expect("action_sheet row layout")
+        .bounds;
+    let right_edge = row_bounds.origin.x.0 + row_bounds.size.width.0;
+    assert!(
+        row_bounds.origin.x.0 >= 16.0 && right_edge <= 390.0 - 16.0,
+        "expected >= 16pt horizontal inset inside edge-to-edge action_sheet, got left={}, right_edge={right_edge}",
+        row_bounds.origin.x.0
+    );
     app.press("Pin To Top")?;
     app.wait_for("status=action-clicked")?;
     Ok(())

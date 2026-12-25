@@ -51,15 +51,18 @@ pub use settings::{
     setting_row_action,
 };
 pub use sheet::{
-    ActionSheetItem, ActionSheetTone, action_sheet, adaptive_popover_or_sheet, bottom_sheet,
+    ActionSheetItem, ActionSheetTone, BOTTOM_SHEET_MAX_WIDTH, BOTTOM_SHEET_MIN_PAD_X,
+    BOTTOM_SHEET_RADIUS, action_sheet, adaptive_popover_or_sheet,
+    apply_bottom_sheet_horizontal_padding, bottom_sheet, bottom_sheet_grabber_style,
+    bottom_sheet_horizontal_padding, bottom_sheet_surface_style,
 };
 pub use surface::{
     async_state_shell, async_state_shell_with_stale, card, card_interactive, confirm_dialog,
     divider, empty_state, empty_state_with_action, form_field, form_field_with_feedback,
     interactive_card_border, meta_row, modal_dialog, notice_toast, notice_toast_with_action,
-    page_scroll_body, page_scroll_body_adaptive, progress_modal_content, progress_modal_dialog,
-    section_header, skeleton_bar, skeleton_block, status_badge, table_header_bar,
-    table_header_cell, table_row_shell, toolbar_separator,
+    page_scroll_body, page_scroll_body_adaptive, page_scroll_body_adaptive_padded,
+    progress_modal_content, progress_modal_dialog, section_header, skeleton_bar, skeleton_block,
+    status_badge, table_header_bar, table_header_cell, table_row_shell, toolbar_separator,
 };
 
 use nsh_base::theme;

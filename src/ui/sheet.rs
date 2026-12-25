@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use nsh_base::{PopoverEvent, SheetEvent, button as base_button, sheet as base_sheet, theme};
+use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
 use crate::i18n::{self, CopyKey, bento_locale};
@@ -15,6 +16,56 @@ use crate::shell::is_mobile_platform;
 
 use super::menu::styled_popover;
 use super::{color, focus_ring, icons};
+
+/// Minimum horizontal safe padding inside bottom sheets (keeps content clear of edge scrollbars).
+pub const BOTTOM_SHEET_MIN_PAD_X: f32 = 16.0;
+/// Shared top corner radius for native bottom sheets.
+pub const BOTTOM_SHEET_RADIUS: f32 = 22.0;
+/// Shared maximum width for centered bottom sheets on tablets/foldables.
+pub const BOTTOM_SHEET_MAX_WIDTH: f32 = 560.0;
+
+/// Returns `(left, right)` horizontal padding for bottom sheet content, honoring safe insets.
+pub fn bottom_sheet_horizontal_padding() -> (f32, f32) {
+    effective_safe_insets().horizontal_safe_margin(BOTTOM_SHEET_MIN_PAD_X)
+}
+
+/// Applies reactive [`bottom_sheet_horizontal_padding`] to a header, divider, or scroll child
+/// so overlay scrollbars stay flush against the outer sheet edge instead of overlapping content.
+pub fn apply_bottom_sheet_horizontal_padding(el: View) -> View {
+    el.pl(move || px(bottom_sheet_horizontal_padding().0))
+        .pr(move || px(bottom_sheet_horizontal_padding().1))
+}
+
+/// Shared drag-handle geometry for native bottom sheets.
+pub fn bottom_sheet_grabber_style(s: StyleRefinement) -> StyleRefinement {
+    s.w(px(36.0))
+        .h(px(4.0))
+        .mt_2p5()
+        .mb_1()
+        .self_center()
+        .rounded_full()
+}
+
+/// Shared bottom sheet popup geometry (edge-to-edge horizontally so inner `scroll()`/`list()`
+/// scrollbars never overlap content rows; callers inset header/body with
+/// [`apply_bottom_sheet_horizontal_padding`]).
+pub fn bottom_sheet_surface_style(
+    s: StyleRefinement,
+    max_height_fraction: f32,
+    bottom_extra: f32,
+) -> StyleRefinement {
+    let insets = effective_safe_insets();
+    s.w_full()
+        .max_w(px(BOTTOM_SHEET_MAX_WIDTH))
+        .mx(auto())
+        .max_h(relative(max_height_fraction))
+        .rounded_t(px(BOTTOM_SHEET_RADIUS))
+        .border_t_1()
+        .border_l_1()
+        .border_r_1()
+        .shadow_lg()
+        .pb(px(insets.bottom + bottom_extra))
+}
 
 /// Visual tone for an [`ActionSheetItem`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -188,28 +239,12 @@ pub fn bottom_sheet<B: IntoElement + 'static>(
         .close_on_swipe(true)
         .grabber(true)
         .grabber_style(|s| {
-            s.w(px(36.0))
-                .h(px(4.0))
-                .mt_2p5()
-                .mb_1()
-                .self_center()
-                .rounded_full()
-                .bg(move || theme().muted_foreground.opacity(0.35))
+            bottom_sheet_grabber_style(s).bg(move || theme().muted_foreground.opacity(0.35))
         })
         .accessibility_label(title_a11y)
         .backdrop_style(|s| s.bg(move || color("scrim")))
         .popup_style(move |s| {
-            let insets = effective_safe_insets();
-            let (pad_l, pad_r) = insets.horizontal_safe_margin(16.0);
-            let pad_b = insets.bottom + 14.0;
-            s.w_full()
-                .max_w(px(560.0))
-                .mx(auto())
-                .max_h(relative(max_frac))
-                .rounded_t(px(22.0))
-                .border_t_1()
-                .border_l_1()
-                .border_r_1()
+            bottom_sheet_surface_style(s, max_frac, 14.0)
                 .border_color(move || theme().border)
                 .bg(move || {
                     if is_glass_enabled() {
@@ -221,10 +256,6 @@ pub fn bottom_sheet<B: IntoElement + 'static>(
                 .style_when(is_glass_enabled, |gs| {
                     gs.glass_effect(effective_glass(nsh_core::GlassEffect::Regular))
                 })
-                .shadow_lg()
-                .pl(px(pad_l))
-                .pr(px(pad_r))
-                .pb(px(pad_b))
         })
         .child({
             let mut header = view().w_full().px_1().pt_1().pb_2().gap_0p5();
@@ -248,8 +279,13 @@ pub fn bottom_sheet<B: IntoElement + 'static>(
                 .w_full()
                 .min_h(px(0.0))
                 .gap_2()
-                .child(header)
-                .child(view().h(px(1.0)).w_full().bg(move || theme().border))
+                .child(apply_bottom_sheet_horizontal_padding(
+                    view()
+                        .w_full()
+                        .gap_2()
+                        .child(header)
+                        .child(view().h(px(1.0)).w_full().bg(move || theme().border)),
+                ))
                 .child(
                     scroll()
                         .w_full()
@@ -261,7 +297,10 @@ pub fn bottom_sheet<B: IntoElement + 'static>(
                             let chrome = 96.0 + insets.bottom + 14.0;
                             px((screen_h * max_frac - chrome).max(160.0))
                         })
-                        .child(view().w_full().py_1().child(build_body())),
+                        .child(
+                            apply_bottom_sheet_horizontal_padding(view().w_full().py_1())
+                                .child(build_body()),
+                        ),
                 )
         })
 }

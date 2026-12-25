@@ -106,10 +106,7 @@ fn existing_fallback_dir_handles_missing_files_and_roots() {
         Some(Path::new("C:\\"))
     );
     #[cfg(not(windows))]
-    assert_eq!(
-        existing_fallback_dir(Path::new("/")),
-        Some(Path::new("/"))
-    );
+    assert_eq!(existing_fallback_dir(Path::new("/")), Some(Path::new("/")));
 }
 
 #[test]
