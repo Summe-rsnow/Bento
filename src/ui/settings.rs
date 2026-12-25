@@ -1,7 +1,9 @@
 //! Shared settings layout primitives: setting rows, icon section titles,
 //! close-behavior selectors, and accent-color pickers.
 
-use nsh_base::{button as base_button, radio_group, theme};
+use std::rc::Rc;
+
+use nsh_base::{button as base_button, theme};
 use nsh_core::color::Hsla;
 use nsh_core::geometry::Axis;
 use nsh_core::prelude::*;
@@ -12,7 +14,8 @@ use crate::theme_accent::{ACCENT_PRESETS, normalize_hex, try_system_accent_color
 
 use super::button::{ButtonKind, action_sm, segmented_text_group, segmented_text_item};
 use super::icons::{self, svg_icon};
-use super::input::{radio_option_labeled, text_field};
+use super::input::text_field;
+use super::nav::{RovingRadioItem, roving_radio_group};
 use super::surface::section_header;
 use super::{RadiusTier, focus_ring, radius_tier};
 use crate::motion::{
@@ -143,29 +146,32 @@ pub fn close_behavior_selector(
         .child(item(CloseBehavior::Exit))
 }
 
-/// Stacked 3-option radio group (`Ask` / `Tray` / `Exit`) with localized descriptions
-/// and native roving arrow-key navigation via `nsh_base::radio_group()`.
+/// Stacked 3-option radio group (`Ask` / `Tray` / `Exit`) with localized descriptions,
+/// roving arrow-key navigation, and immediate focus transfer on mouse clicks.
 pub fn close_behavior_radio_group(
     current: impl Fn() -> CloseBehavior + Copy + 'static,
     on_change: impl Fn(CloseBehavior) + Copy + 'static,
 ) -> impl IntoElement {
     let option = |behavior: CloseBehavior, desc_key: CopyKey| {
-        let label = move || SharedString::from(behavior.localized_label(bento_locale()));
-        radio_option_labeled(
-            move || current() == behavior,
-            label,
-            move || SharedString::from(i18n::tr(bento_locale(), desc_key)),
-            label,
-            move || on_change(behavior),
-        )
+        let label =
+            (move || SharedString::from(behavior.localized_label(bento_locale()))).into_reactive();
+        RovingRadioItem {
+            selected: Rc::new(move || current() == behavior),
+            title: label.clone(),
+            subtitle: (move || SharedString::from(i18n::tr(bento_locale(), desc_key)))
+                .into_reactive(),
+            accessibility_label: label,
+            on_select: Rc::new(move || on_change(behavior)),
+        }
     };
-    radio_group()
-        .axis(Axis::Vertical)
-        .w_full()
-        .gap_2()
-        .child(option(CloseBehavior::Ask, CopyKey::CloseBehaviorAskDesc))
-        .child(option(CloseBehavior::Tray, CopyKey::CloseBehaviorTrayDesc))
-        .child(option(CloseBehavior::Exit, CopyKey::CloseBehaviorExitDesc))
+    roving_radio_group(
+        Axis::Vertical,
+        vec![
+            option(CloseBehavior::Ask, CopyKey::CloseBehaviorAskDesc),
+            option(CloseBehavior::Tray, CopyKey::CloseBehaviorTrayDesc),
+            option(CloseBehavior::Exit, CopyKey::CloseBehaviorExitDesc),
+        ],
+    )
 }
 
 /// Adaptive [`CloseBehavior`] picker rendering inline segments on wide layouts and a stacked

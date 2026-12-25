@@ -1,5 +1,7 @@
 //! Close-button interception, system tray menus, and close-confirmation modal.
 
+use std::rc::Rc;
+
 use nsh_base::theme;
 use nsh_core::element::desktop::{MenuItem, WindowRef, quit};
 use nsh_core::prelude::*;
@@ -8,7 +10,8 @@ use nsh_core::prelude::*;
 use crate::autostart::{autostart_enabled, set_global_autostart_enabled as set_autostart_enabled};
 use crate::i18n::{self, CopyKey, bento_locale};
 use crate::shell::CloseBehavior;
-use crate::ui::{ButtonKind, action, checkbox_labeled, modal_dialog, radio_option_labeled};
+use crate::ui::nav::{RovingRadioItem, roving_radio_group};
+use crate::ui::{ButtonKind, action, checkbox_labeled, modal_dialog};
 
 use super::window::{bind_reopen_handler, flush_registered_window_placement};
 
@@ -123,26 +126,35 @@ pub fn confirm_close_dialog(
                             .text_color(move || theme().muted_foreground),
                     ),
             )
-            .child(
-                nsh_base::radio_group()
-                    .axis(nsh_core::geometry::Axis::Vertical)
-                    .w_full()
-                    .gap_2()
-                    .child(radio_option_labeled(
-                        move || chosen_tray.get(),
-                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogTrayTitle),
-                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogTrayDesc),
-                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogTrayTitle),
-                        move || chosen_tray.set(true),
-                    ))
-                    .child(radio_option_labeled(
-                        move || !chosen_tray.get(),
-                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogExitTitle),
-                        move || i18n::close_dialog_exit_desc(bento_locale(), app_name),
-                        move || i18n::tr(bento_locale(), CopyKey::CloseDialogExitTitle),
-                        move || chosen_tray.set(false),
-                    )),
-            )
+            .child(roving_radio_group(
+                nsh_core::geometry::Axis::Vertical,
+                vec![
+                    RovingRadioItem {
+                        selected: Rc::new(move || chosen_tray.get()),
+                        title: (|| i18n::tr(bento_locale(), CopyKey::CloseDialogTrayTitle))
+                            .into_reactive(),
+                        subtitle: (|| i18n::tr(bento_locale(), CopyKey::CloseDialogTrayDesc))
+                            .into_reactive(),
+                        accessibility_label: (|| {
+                            i18n::tr(bento_locale(), CopyKey::CloseDialogTrayTitle)
+                        })
+                        .into_reactive(),
+                        on_select: Rc::new(move || chosen_tray.set(true)),
+                    },
+                    RovingRadioItem {
+                        selected: Rc::new(move || !chosen_tray.get()),
+                        title: (|| i18n::tr(bento_locale(), CopyKey::CloseDialogExitTitle))
+                            .into_reactive(),
+                        subtitle: (move || i18n::close_dialog_exit_desc(bento_locale(), app_name))
+                            .into_reactive(),
+                        accessibility_label: (|| {
+                            i18n::tr(bento_locale(), CopyKey::CloseDialogExitTitle)
+                        })
+                        .into_reactive(),
+                        on_select: Rc::new(move || chosen_tray.set(false)),
+                    },
+                ],
+            ))
             .child(checkbox_labeled(
                 move || remember.get(),
                 || false,

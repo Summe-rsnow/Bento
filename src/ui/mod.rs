@@ -41,8 +41,8 @@ pub use menu::{
     styled_menu_item_with_shortcut, styled_menu_separator, styled_popover,
 };
 pub use nav::{
-    TabItem, bottom_nav_item, filter_chip, filter_chip_with_count, sidebar_nav_item,
-    sidebar_nav_item_reactive, sliding_tab_strip,
+    TabItem, TabStripVariant, bottom_nav_item, filter_chip, filter_chip_with_count,
+    sidebar_nav_item, sidebar_nav_item_reactive, sliding_tab_strip, sliding_tab_strip_styled,
 };
 pub use progress::{progress_bar, progress_bar_indeterminate, progress_bar_labeled};
 pub use settings::{

@@ -2915,3 +2915,120 @@ fn keymap_recorder_page_scroll_about_panel_and_sliding_tabs_render_and_interact(
     assert!(rebind_texts.iter().any(|t| t == "changes:1"));
     assert!(rebind_texts.iter().any(|t| t == "K"));
 }
+
+#[test]
+fn filter_chip_omits_leading_checkmark_and_roving_controls_focus_on_click() {
+    let storage = Arc::new(MemoryStorage::default());
+    let mut core = setup_core(storage, desktop_env(None));
+
+    #[component]
+    fn RegressionApp() -> impl IntoElement {
+        let chip_on = signal(true);
+        let tab_now = signal("classic");
+        let close_now = signal(CloseBehavior::Ask);
+
+        view()
+            .flex_1()
+            .gap_3()
+            .child(bento::ui::filter_chip(
+                move || chip_on.get(),
+                "Most Popular",
+                move || chip_on.update(|v| *v = !*v),
+            ))
+            .child(bento::ui::sliding_tab_strip_styled(
+                Some("Target"),
+                bento::ui::TabStripVariant::Inset,
+                vec![
+                    TabItem::new("classic", "Classic"),
+                    TabItem::new("ide", "IDE"),
+                    TabItem::new("cli", "CLI"),
+                ],
+                move || tab_now.get(),
+                move |k| tab_now.set(k),
+            ))
+            .child(close_behavior_radio_group(
+                move || close_now.get(),
+                move |b| close_now.set(b),
+            ))
+    }
+
+    core.mount_root(&Root::of::<RegressionApp>());
+    let init = core.commit().unwrap();
+    let parents = parent_map(&init);
+
+    // 1. Selected filter_chip highlights with fill + border and renders no checkmark SVG child.
+    let chip_text = text_node_id(&init, "Most Popular");
+    let chip_btn = parents[&chip_text];
+    let chip_has_icon = init.items.iter().any(|item| match item {
+        MountItem::Insert { parent, child, .. } if *parent == chip_btn => {
+            init.items.iter().any(|m| {
+                matches!(
+                    m,
+                    MountItem::Create { id, kind: ViewKind::Image, .. } if *id == *child
+                )
+            })
+        }
+        _ => false,
+    });
+    assert!(
+        !chip_has_icon,
+        "selected filter_chip must not render a leading checkmark icon"
+    );
+
+    // 2. Clicking an unselected tab immediately shifts `focusable` stop and emits `Command::Focus`.
+    let ide_label = text_node_id(&init, "IDE");
+    let ide_tab = parents[&ide_label];
+    let classic_label = text_node_id(&init, "Classic");
+    let classic_tab = parents[&classic_label];
+    let tab_batch = press_node(&mut core, ide_tab);
+    let ide_focused = tab_batch.items.iter().any(|item| {
+        matches!(
+            item,
+            MountItem::Command {
+                id,
+                command: Command::Focus
+            } if *id == ide_tab
+        )
+    });
+    assert!(ide_focused, "clicking IDE tab must emit Command::Focus");
+    let classic_stop = tab_batch.items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id, props } if *id == classic_tab => props.focusable,
+        _ => None,
+    });
+    let ide_stop = tab_batch.items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id, props } if *id == ide_tab => props.focusable,
+        _ => None,
+    });
+    assert_eq!(classic_stop, Some(false));
+    assert_eq!(ide_stop, Some(true));
+
+    // 3. Clicking an unselected radio option immediately shifts `focusable` stop and emits `Command::Focus`.
+    let tray_text = text_node_id(&init, "最小化到托盘");
+    let tray_radio = parents[&parents[&tray_text]];
+    let ask_text = text_node_id(&init, "每次询问");
+    let ask_radio = parents[&parents[&ask_text]];
+    let radio_batch = press_node(&mut core, tray_radio);
+    let tray_focused = radio_batch.items.iter().any(|item| {
+        matches!(
+            item,
+            MountItem::Command {
+                id,
+                command: Command::Focus
+            } if *id == tray_radio
+        )
+    });
+    assert!(
+        tray_focused,
+        "clicking Tray radio option must emit Command::Focus"
+    );
+    let ask_stop = radio_batch.items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id, props } if *id == ask_radio => props.focusable,
+        _ => None,
+    });
+    let tray_stop = radio_batch.items.iter().rev().find_map(|item| match item {
+        MountItem::ViewProps { id, props } if *id == tray_radio => props.focusable,
+        _ => None,
+    });
+    assert_eq!(ask_stop, Some(false));
+    assert_eq!(tray_stop, Some(true));
+}
