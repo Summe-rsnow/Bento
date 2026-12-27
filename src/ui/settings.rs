@@ -274,16 +274,31 @@ pub fn accent_color_picker(
     default_dot_color: Option<AdaptiveColor>,
     on_select: impl Fn(String) + Copy + 'static,
 ) -> impl IntoElement {
-    let initial_custom = untracked(|| {
-        let cur = current();
-        if cur.trim().starts_with('#') {
-            cur
-        } else {
-            String::new()
+    let current_memo = computed(current);
+    let initial_cur = current_memo.get_untracked();
+    let initial_custom = if initial_cur.trim().starts_with('#') {
+        initial_cur.clone()
+    } else {
+        String::new()
+    };
+    let custom_hex = signal(initial_custom);
+    let last_external = stored(initial_cur);
+    let invalid_hex = signal(false);
+
+    effect(move || {
+        let cur = current_memo.get();
+        if last_external.replace(cur.clone()) != cur {
+            let next_custom = if cur.trim().starts_with('#') {
+                cur
+            } else {
+                String::new()
+            };
+            untracked(|| {
+                custom_hex.set(next_custom);
+                invalid_hex.set(false);
+            });
         }
     });
-    let custom_hex = signal(initial_custom);
-    let invalid_hex = signal(false);
 
     let mut chips = view().flex_row().flex_wrap().items_center().gap_1p5();
     chips = chips.child(accent_chip(

@@ -10,6 +10,20 @@ use super::escaping::{macos_launch_agent_label, render_macos_plist};
 #[cfg(all(unix, not(target_os = "macos")))]
 use super::escaping::{render_linux_desktop_entry, sanitize_identifier};
 
+/// Maximum allowed byte size when reading a Windows Run registry value.
+const MAX_REG_VALUE_BYTES: u32 = 64 * 1024;
+
+#[cfg(any(target_os = "windows", test))]
+fn validate_reg_value_len(data_len: u32) -> io::Result<usize> {
+    if data_len > MAX_REG_VALUE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "registry value exceeds 64 KiB limit",
+        ));
+    }
+    Ok((data_len as usize).div_ceil(std::mem::size_of::<u16>()))
+}
+
 #[cfg(target_os = "windows")]
 pub(super) mod win {
     use std::ffi::c_void;
@@ -145,7 +159,8 @@ pub(super) mod win {
             return Ok(None);
         }
 
-        let mut buf = vec![0u16; (data_len as usize).div_ceil(std::mem::size_of::<u16>())];
+        let u16_cap = super::validate_reg_value_len(data_len)?;
+        let mut buf = vec![0u16; u16_cap];
         let mut actual_len = u32::try_from(buf.len() * std::mem::size_of::<u16>())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "registry value too large"))?;
         // SAFETY: `key.0` is valid and `buf` holds at least `actual_len` bytes for UTF-16 data.
@@ -429,4 +444,23 @@ pub(super) fn platform_enable(_app_name: &str, _exe: &Path, _args: &[String]) ->
 #[cfg(not(any(target_os = "windows", unix)))]
 pub(super) fn platform_disable(_app_name: &str) -> io::Result<()> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caps_registry_value_allocation_at_64_kib() {
+        assert_eq!(validate_reg_value_len(4).unwrap(), 2);
+        assert_eq!(validate_reg_value_len(5).unwrap(), 3);
+        assert_eq!(
+            validate_reg_value_len(MAX_REG_VALUE_BYTES).unwrap(),
+            (MAX_REG_VALUE_BYTES as usize) / 2
+        );
+        let err = validate_reg_value_len(MAX_REG_VALUE_BYTES + 1).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        let err_max = validate_reg_value_len(u32::MAX).unwrap_err();
+        assert_eq!(err_max.kind(), io::ErrorKind::InvalidData);
+    }
 }

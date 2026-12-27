@@ -216,6 +216,74 @@ pub fn parse_github_release(
     parse_github_release_localized(body, fallback_releases_url, bento_locale_untracked())
 }
 
+/// Maximum allowed HTTP response body size from GitHub Releases API (`1 MiB`).
+#[cfg(feature = "updater")]
+const MAX_RELEASE_BODY_BYTES: u64 = 1024 * 1024;
+
+/// Returns `true` when `candidate` is an HTTPS `github.com` URL under the repository's
+/// `/releases` path derived from `fallback_releases_url`.
+fn is_valid_github_release_url(candidate: &str, fallback_releases_url: &str) -> bool {
+    if candidate
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return false;
+    }
+    let Some(rest) = candidate.strip_prefix("https://") else {
+        return false;
+    };
+    let Some(slash_idx) = rest.find('/') else {
+        return false;
+    };
+    let host = &rest[..slash_idx];
+    if !host.eq_ignore_ascii_case("github.com") {
+        return false;
+    }
+    let path = rest[slash_idx..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(&rest[slash_idx..])
+        .to_ascii_lowercase();
+    if path.contains("%2f") || path.contains("%5c") {
+        return false;
+    }
+    if path.split('/').any(|seg| {
+        if seg == "." || seg == ".." {
+            return true;
+        }
+        if seg.contains("%2e") {
+            let decoded = seg.replace("%2e", ".");
+            return decoded == "." || decoded == "..";
+        }
+        false
+    }) {
+        return false;
+    }
+
+    let Some(fb_rest) = fallback_releases_url.strip_prefix("https://") else {
+        return false;
+    };
+    let Some(fb_slash) = fb_rest.find('/') else {
+        return false;
+    };
+    if !fb_rest[..fb_slash].eq_ignore_ascii_case("github.com") {
+        return false;
+    }
+    let fb_path = fb_rest[fb_slash..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(&fb_rest[fb_slash..])
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+    if !fb_path.ends_with("/releases") {
+        return false;
+    }
+    path == fb_path
+        || path
+            .strip_prefix(&fb_path)
+            .is_some_and(|tail| tail.starts_with('/'))
+}
+
 fn parse_github_release_localized(
     body: &str,
     fallback_releases_url: &str,
@@ -235,7 +303,7 @@ fn parse_github_release_localized(
         .get("html_url")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|s| s.starts_with("https://"))
+        .filter(|s| is_valid_github_release_url(s, fallback_releases_url))
         .unwrap_or(fallback_releases_url)
         .to_owned();
     let published_date = root
@@ -416,6 +484,8 @@ fn fetch_release_blocking(
         Ok(mut res) => {
             let status = res.status().as_u16();
             res.body_mut()
+                .with_config()
+                .limit(MAX_RELEASE_BODY_BYTES)
                 .read_to_string()
                 .map(|text| (status, text))
                 .map_err(|e| i18n::err_read_response(locale, &e))
@@ -474,10 +544,10 @@ pub fn about_panel_with_tagline(
         }
     };
 
-    let release_notes = move || match status_memo.get() {
+    let release_notes = computed(move || match status_memo.get() {
         UpdateStatus::Available(info) => info.notes,
         _ => None,
-    };
+    });
 
     let has_update = move || matches!(status_memo.get(), UpdateStatus::Available(_));
 
@@ -592,9 +662,9 @@ pub fn about_panel_with_tagline(
                 )
                 .child(text(status_text).text_xs().text_color(status_color))
                 .child(when(
-                    move || release_notes().is_some(),
+                    move || release_notes.with(Option::is_some),
                     move || {
-                        text(move || release_notes().unwrap_or_default())
+                        text(move || release_notes.get().unwrap_or_default())
                             .text_xs()
                             .number_of_lines(3)
                             .text_color(move || theme().muted_foreground)
@@ -777,5 +847,65 @@ mod tests {
         }"###;
         let downgraded = parse_github_release(http_downgrade, fallback).expect("fallback release");
         assert_eq!(downgraded.html_url, fallback);
+
+        // Non-github.com hosts, wrong repos, userinfo spoofing, and path lookalikes must fall back.
+        for bad_url in [
+            "https://evil.example.com/Summe-rsnow/Wonton/releases/tag/v1.3.0",
+            "https://github.com/other/Wonton/releases/tag/v1.3.0",
+            "https://github.com/Summe-rsnow/Wonton/releases-evil/tag/v1.3.0",
+            "https://github.com@evil.example.com/Summe-rsnow/Wonton/releases/tag/v1.3.0",
+            "https://github.com/Summe-rsnow/Wonton/issues/1",
+        ] {
+            let payload = format!(r#"{{"tag_name":"v1.3.0","html_url":"{bad_url}"}}"#);
+            let parsed = parse_github_release(&payload, fallback).expect("fallback release");
+            assert_eq!(parsed.html_url, fallback, "should reject {bad_url}");
+        }
+
+        // Case-insensitive host/repo match under /releases is accepted.
+        let valid_case = r#"{"tag_name":"v1.3.0","html_url":"https://GITHUB.COM/summe-rsnow/wonton/releases/tag/v1.3.0"}"#;
+        let parsed_case = parse_github_release(valid_case, fallback).expect("case-insensitive");
+        assert_eq!(
+            parsed_case.html_url,
+            "https://GITHUB.COM/summe-rsnow/wonton/releases/tag/v1.3.0"
+        );
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_control_chars_in_release_url() {
+        let fallback = "https://github.com/Summe-rsnow/Wonton/releases";
+
+        for bad_url in [
+            "https://github.com/Summe-rsnow/Wonton/releases/../../../evil/repo/releases/tag/v1.0",
+            "https://github.com/Summe-rsnow/Wonton/releases/./tag/v1.0",
+            "https://github.com/Summe-rsnow/Wonton/releases/tag/v1.0/.",
+            "https://github.com/Summe-rsnow/Wonton/releases/%2e%2e/issues/1",
+            "https://github.com/Summe-rsnow/Wonton/releases/%2E./issues/1",
+            "https://github.com/Summe-rsnow/Wonton/releases/..%2fissues",
+            "https://github.com/Summe-rsnow/Wonton/releases\\..\\..\\evil",
+            "https://github.com/Summe-rsnow/Wonton/releases/%5c..%5cevil",
+            "https://github.com/Summe-rsnow/Wonton/releases/tag/v1.0 extra",
+            "https://github.com/Summe-rsnow/Wonton/releases/tag/v1.0\r\nHost: evil.com",
+            "https://github.com/Summe-rsnow/Wonton/releases/tag/v1.0\x00",
+        ] {
+            assert!(
+                !is_valid_github_release_url(bad_url, fallback),
+                "should reject {bad_url:?}"
+            );
+            let payload = serde_json::json!({
+                "tag_name": "v1.3.0",
+                "html_url": bad_url,
+            })
+            .to_string();
+            let parsed = parse_github_release(&payload, fallback).expect("fallback release");
+            assert_eq!(
+                parsed.html_url, fallback,
+                "parse_github_release should fall back for {bad_url:?}"
+            );
+        }
+
+        assert!(is_valid_github_release_url(
+            "https://github.com/Summe-rsnow/Wonton/releases/tag/v1.3.0",
+            fallback
+        ));
     }
 }

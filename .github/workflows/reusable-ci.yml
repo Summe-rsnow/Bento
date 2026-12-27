@@ -1,5 +1,8 @@
 name: Reusable CI
 
+permissions:
+  contents: read
+
 on:
   workflow_call:
     inputs:
@@ -69,6 +72,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Check all targets
+        if: ${{ !inputs.run-clippy }}
         run: cargo check --all-targets
 
       - name: Run unit & headless screen tests
@@ -115,6 +119,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Check all targets
+        if: ${{ !inputs.run-clippy }}
         run: cargo check --all-targets
 
       - name: Run unit & headless screen tests
@@ -151,7 +156,21 @@ jobs:
             exit 1
           fi
           NDK_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          CLANG="$(ls "$NDK_BIN"/aarch64-linux-android*-clang | sort -V | head -n 1)"
+          CLANG=""
+          for api in 33 34 35 36; do
+            candidate="$NDK_BIN/aarch64-linux-android${api}-clang"
+            if [ -x "$candidate" ]; then
+              CLANG="$candidate"
+              break
+            fi
+          done
+          if [ -z "$CLANG" ]; then
+            CLANG="$(ls "$NDK_BIN"/aarch64-linux-android[0-9]*-clang 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          if [ -z "$CLANG" ]; then
+            echo "::error::No aarch64-linux-android clang compiler found in $NDK_BIN"
+            exit 1
+          fi
           echo "CC_aarch64_linux_android=$CLANG" >> "$GITHUB_ENV"
           echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CLANG" >> "$GITHUB_ENV"

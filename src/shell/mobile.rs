@@ -354,7 +354,7 @@ pub fn mobile_aware_notice_overlay(
     visible: impl Fn() -> bool + Copy + 'static,
 ) -> impl IntoElement {
     let center = *notices;
-    mobile_aware_notice_overlay_with_position(center, move || center.position(), visible)
+    mobile_aware_notice_overlay_frame(move || center.position(), center.overlay(visible))
 }
 
 /// Same as [`mobile_aware_notice_overlay`], pinned to an explicit [`NoticePosition`] without
@@ -365,41 +365,13 @@ pub fn mobile_aware_notice_overlay_at(
     visible: impl Fn() -> bool + Copy + 'static,
 ) -> impl IntoElement {
     let center = *notices;
-    view()
-        .test_id("mobile-aware-notice-overlay")
-        .absolute()
-        .inset_0()
-        .pt(move || {
-            if is_mobile_platform() && position == NoticePosition::Top {
-                px(effective_safe_insets().top)
-            } else {
-                px(0.0)
-            }
-        })
-        .pb(move || {
-            if is_mobile_platform() && position == NoticePosition::Bottom {
-                px(effective_safe_insets().floating_dock_scroll_clearance())
-            } else {
-                px(0.0)
-            }
-        })
-        .z_index(60)
-        .pointer_events(PointerEvents::BoxNone)
-        .child(
-            view()
-                .flex_1()
-                .w_full()
-                .relative()
-                .pointer_events(PointerEvents::BoxNone)
-                .child(center.overlay_at(position, visible)),
-        )
+    mobile_aware_notice_overlay_frame(move || position, center.overlay_at(position, visible))
 }
 
-fn mobile_aware_notice_overlay_with_position(
-    center: NoticeCenter,
+fn mobile_aware_notice_overlay_frame(
     position: impl Fn() -> NoticePosition + Copy + 'static,
-    visible: impl Fn() -> bool + Copy + 'static,
-) -> impl IntoElement {
+    inner: impl IntoElement,
+) -> View {
     view()
         .test_id("mobile-aware-notice-overlay")
         .absolute()
@@ -426,6 +398,6 @@ fn mobile_aware_notice_overlay_with_position(
                 .w_full()
                 .relative()
                 .pointer_events(PointerEvents::BoxNone)
-                .child(center.overlay(visible)),
+                .child(inner),
         )
 }

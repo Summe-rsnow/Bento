@@ -54,7 +54,6 @@ pub fn bottom_sheet_surface_style(
     max_height_fraction: f32,
     bottom_extra: f32,
 ) -> StyleRefinement {
-    let insets = effective_safe_insets();
     s.w_full()
         .max_w(px(BOTTOM_SHEET_MAX_WIDTH))
         .mx(auto())
@@ -64,7 +63,7 @@ pub fn bottom_sheet_surface_style(
         .border_l_1()
         .border_r_1()
         .shadow_lg()
-        .pb(px(insets.bottom + bottom_extra))
+        .pb(move || px(effective_safe_insets().bottom + bottom_extra))
 }
 
 /// Visual tone for an [`ActionSheetItem`].

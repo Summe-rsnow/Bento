@@ -1,11 +1,14 @@
 name: Reusable Android Release
 
+permissions:
+  contents: read
+
 on:
   workflow_call:
     inputs:
       nsh-version:
         type: string
-        default: v0.11.0
+        default: v0.11.1
       abi:
         type: string
         default: arm64-v8a
@@ -83,9 +86,10 @@ jobs:
           NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$NSH_KEYSTORE_PASSWORD" ]; then
-            trap 'rm -f /tmp/release.jks' EXIT
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > /tmp/release.jks
-            nsh package --target android --abi "${{ inputs.abi }}" --keystore /tmp/release.jks --key-alias "$ANDROID_KEY_ALIAS" --keystore-password "$NSH_KEYSTORE_PASSWORD"
+            KEYSTORE_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/release-XXXXXX.jks")"
+            trap 'rm -f "$KEYSTORE_FILE"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$KEYSTORE_FILE"
+            nsh package --target android --abi "${{ inputs.abi }}" --keystore "$KEYSTORE_FILE" --key-alias "$ANDROID_KEY_ALIAS" --keystore-password "$NSH_KEYSTORE_PASSWORD"
           elif [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
             echo "::error::Missing Android signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEYSTORE_PASSWORD). Refusing to sign a tagged release with an ephemeral debug key."
             exit 1
@@ -109,10 +113,31 @@ jobs:
             fi
           done
 
-      - name: Upload Android Release Assets
+      - name: Stage Android APK artifacts
         if: inputs.upload-release
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-${{ inputs.abi }}
+          path: .nsh/out/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  upload:
+    needs: android
+    if: inputs.upload-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release-${{ inputs.abi }}
+          path: dist
+
+      - name: Upload Android Release Assets
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            .nsh/out/*.apk
+            dist/*.apk
           generate_release_notes: true

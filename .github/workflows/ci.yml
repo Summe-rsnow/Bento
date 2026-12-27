@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -47,10 +50,8 @@ jobs:
       - name: Check Clippy lints
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Check all targets and minimal updater-free feature set
-        run: |
-          cargo check --all-targets
-          cargo check --lib --no-default-features --features "desktop,mobile,keymap,tray,autostart"
+      - name: Check minimal updater-free feature set
+        run: cargo check --lib --no-default-features --features "desktop,mobile,keymap,tray,autostart"
 
       - name: Run unit & integration tests
         run: cargo test

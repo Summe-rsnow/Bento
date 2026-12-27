@@ -1,5 +1,8 @@
 name: Reusable Windows Release
 
+permissions:
+  contents: read
+
 on:
   workflow_call:
     inputs:
@@ -14,7 +17,7 @@ on:
         required: true
       nsh-version:
         type: string
-        default: v0.11.0
+        default: v0.11.1
       customize-innosetup:
         type: boolean
         default: true
@@ -85,6 +88,10 @@ jobs:
             throw "Inno Setup 6 (ISCC.exe) not found; cannot rebuild setup installer"
           }
 
+          $escExeName = $env:EXE_NAME.Replace("'", "''")
+          $escAutostartId = $env:AUTOSTART_ID.Replace("'", "''")
+          $escAutostartName = $env:AUTOSTART_NAME.Replace("'", "''")
+
           $uninstallCode = @"
           procedure NshDeleteRunValueIfMatches(const ValueName, Exe: String);
           var
@@ -103,9 +110,9 @@ jobs:
           begin
             if CurUninstallStep <> usUninstall then
               Exit;
-            Exe := ExpandConstant('{app}') + '\$env:EXE_NAME';
-            NshDeleteRunValueIfMatches('$env:AUTOSTART_ID', Exe);
-            NshDeleteRunValueIfMatches('$env:AUTOSTART_NAME', Exe);
+            Exe := ExpandConstant('{app}') + '\$escExeName';
+            NshDeleteRunValueIfMatches('$escAutostartId', Exe);
+            NshDeleteRunValueIfMatches('$escAutostartName', Exe);
           end;
           "@
 
@@ -144,7 +151,7 @@ jobs:
               $preservedRegLines = @([regex]::Matches($uninstallMatch.Value, '(?m)^\s*RegDeleteKeyIncludingSubkeys\([^\r\n]+\);\s*$') | ForEach-Object { "  " + $_.Value.Trim() })
               $preservedBlock = if ($preservedRegLines.Count -gt 0) { ($preservedRegLines -join "`r`n") + "`r`n" } else { "" }
               $effectiveUninstallCode = $uninstallCode -replace '(?m)^(\s*Exe := ExpandConstant)', ($preservedBlock + '$1')
-              $issContent = [regex]::Replace($issContent, $uninstallPattern, $effectiveUninstallCode)
+              $issContent = [regex]::Replace($issContent, $uninstallPattern, { param($m) $effectiveUninstallCode })
             }
             Set-Content -Path $_.FullName -Value $issContent -Encoding UTF8
 
@@ -165,11 +172,34 @@ jobs:
             "| $($_.Name) | $mb MB | $($_.Length) |" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           }
 
-      - name: Upload Release Assets
+      - name: Stage Windows release artifacts
         if: inputs.upload-release
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-${{ inputs.exe-name }}
+          path: |
+            .nsh/out/*.exe
+            .nsh/out/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  upload:
+    needs: windows
+    if: inputs.upload-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release-${{ inputs.exe-name }}
+          path: dist
+
+      - name: Upload Release Assets
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            .nsh/out/*.exe
-            .nsh/out/*.zip
+            dist/*.exe
+            dist/*.zip
           generate_release_notes: true

@@ -45,6 +45,7 @@ pub fn current_time_hhmm() -> String {
             second: u16,
             milliseconds: u16,
         }
+        #[link(name = "kernel32")]
         unsafe extern "system" {
             fn GetLocalTime(lp_system_time: *mut SystemTimeWin);
         }
@@ -100,6 +101,7 @@ pub fn read_battery() -> Option<BatteryState> {
             battery_life_time: u32,
             battery_full_life_time: u32,
         }
+        #[link(name = "kernel32")]
         unsafe extern "system" {
             fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
         }
@@ -166,7 +168,9 @@ fn read_android_battery() -> Option<BatteryState> {
 
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr.cast()) }.ok()?;
     let mut env = vm.attach_current_thread().ok()?;
-    // SAFETY: `ndk_context` stores a valid global reference to Android's Application Context.
+    // SAFETY: `ndk_context` stores a valid global reference to Android's Application Context
+    // owned by the host runtime; `jni::objects::JObject::from_raw` is non-owning and does not
+    // delete the Java reference on drop.
     let app = unsafe { JObject::from_raw(app_ptr.cast()) };
 
     // Run all JNI calls inside a bounded local frame so periodic 30s polls never leak local refs.

@@ -316,42 +316,51 @@ pub fn keymap_settings_card(
     keymap: DesktopKeymap,
     on_persisted_change: impl Fn() + Clone + 'static,
 ) -> impl IntoElement {
-    let actions = keymap.read(|reg| reg.actions().to_vec());
+    let actions_memo = computed(move || {
+        keymap.read(|reg| {
+            reg.actions()
+                .iter()
+                .map(|a| (a.id.clone(), a.title_zh.clone(), a.title_en.clone()))
+                .collect::<Vec<_>>()
+        })
+    });
     let on_reset_all = on_persisted_change.clone();
 
-    let mut rows = view().w_full().gap_2();
-    for (idx, action) in actions.into_iter().enumerate() {
-        if idx > 0 {
-            rows = rows.child(divider());
-        }
-        let title_zh = action.title_zh;
-        let title_en = action.title_en;
-        let aid = action.id;
-        rows = rows.child(
+    let rows = view().w_full().gap_2().child(each(
+        move || actions_memo.get(),
+        |(id, _, _)| id.clone(),
+        move |entry, idx| {
+            let aid = entry.with_untracked(|(id, _, _)| id.clone());
+            let on_change_row = on_persisted_change.clone();
             view()
                 .w_full()
-                .py_1()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap_3()
+                .gap_2()
+                .child(when(move || idx.get() > 0, divider))
                 .child(
-                    text(move || match bento_locale() {
-                        BentoLocale::ZhCn => title_zh.clone(),
-                        BentoLocale::EnUs => title_en.clone(),
-                    })
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(move || theme().foreground),
+                    view()
+                        .w_full()
+                        .py_1()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .child(
+                            text(move || {
+                                let loc = bento_locale();
+                                entry.with(|(_, zh, en)| match loc {
+                                    BentoLocale::ZhCn => zh.clone(),
+                                    BentoLocale::EnUs => en.clone(),
+                                })
+                            })
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(move || theme().foreground),
+                        )
+                        .child(shortcut_recorder_button(keymap, aid, on_change_row)),
                 )
-                .child(shortcut_recorder_button(
-                    keymap,
-                    aid,
-                    on_persisted_change.clone(),
-                )),
-        );
-    }
+        },
+    ));
 
     card()
         .w_full()

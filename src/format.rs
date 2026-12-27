@@ -147,49 +147,20 @@ pub fn format_filetime_local(ft: i64) -> Option<String> {
 
     #[cfg(all(unix, not(target_os = "windows")))]
     {
-        use std::ffi::c_int;
-
-        #[repr(C)]
-        struct Tm {
-            tm_sec: c_int,
-            tm_min: c_int,
-            tm_hour: c_int,
-            tm_mday: c_int,
-            tm_mon: c_int,
-            tm_year: c_int,
-            tm_wday: c_int,
-            tm_yday: c_int,
-            tm_isdst: c_int,
-            // Trailing space for glibc / BSD / macOS `tm_gmtoff` & `tm_zone`.
-            _extra: [usize; 4],
-        }
-
-        unsafe extern "C" {
-            fn localtime_r(timep: *const i64, result: *mut Tm) -> *mut Tm;
-        }
-
         let unix_secs = filetime_to_unix_secs(ft)?;
         let (utc_year, _, _) = civil_from_days(unix_secs.div_euclid(86_400));
         if !(1601..=MAX_SYSTEMTIME_YEAR).contains(&utc_year) {
             return None;
         }
-        let mut tm = Tm {
-            tm_sec: 0,
-            tm_min: 0,
-            tm_hour: 0,
-            tm_mday: 0,
-            tm_mon: 0,
-            tm_year: 0,
-            tm_wday: 0,
-            tm_yday: 0,
-            tm_isdst: 0,
-            _extra: [0; 4],
-        };
-        // SAFETY: `unix_secs` and `tm` are valid aligned stack values; `localtime_r` initializes `tm`.
-        let ptr = unsafe { localtime_r(&unix_secs, &mut tm) };
+        let time: libc::time_t = unix_secs.try_into().ok()?;
+        let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
+        // SAFETY: `time` and `tm` are valid aligned stack values; `localtime_r` initializes `tm`.
+        let ptr = unsafe { libc::localtime_r(&time, tm.as_mut_ptr()) };
         if ptr.is_null() {
             return None;
         }
+        // SAFETY: `localtime_r` returned non-null, meaning `tm` is initialized.
+        let tm = unsafe { tm.assume_init() };
         let year = tm.tm_year + 1900;
         let month = tm.tm_mon + 1;
         let day = tm.tm_mday;
