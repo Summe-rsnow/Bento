@@ -250,7 +250,8 @@ where
         .gap_2()
         .pl_3()
         .pr_1()
-        .py_1()
+        .py_1p5()
+        .min_w(px(0.0))
         .max_w(relative(1.0))
         .rounded(move || radius_tier(RadiusTier::Xl))
         .border_1()
@@ -264,11 +265,17 @@ where
             text(message)
                 .min_w(px(0.0))
                 .flex_shrink(1.0)
+                .number_of_lines(4)
+                .truncate()
                 .text_xs()
                 .text_color(move || theme().foreground),
         );
     if let Some((action_label, on_action)) = action_cta {
-        row = row.child(action_sm(ButtonKind::Ghost, action_label, on_action));
+        row = row.child(
+            view()
+                .flex_shrink_0()
+                .child(action_sm(ButtonKind::Ghost, action_label, on_action)),
+        );
     }
     row.child({
         let dismiss_label =
