@@ -181,6 +181,8 @@ pub fn theme_mode_segmented(
 ) -> impl IntoElement {
     view()
         .flex_row()
+        .self_start()
+        .flex_shrink_0()
         .items_center()
         .gap(px(2.0))
         .p(px(2.0))

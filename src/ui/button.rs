@@ -578,9 +578,15 @@ pub fn segmented_icon_reactive(
 }
 
 /// Pill container for text-based segmented controls, matching `theme_mode_segmented`.
+///
+/// Defaults to hugging its children (`self_start` + `flex_shrink_0`) so it never
+/// stretches with empty trailing space inside vertical flex columns or collapses
+/// inside crowded horizontal rows.
 pub fn segmented_text_group() -> View {
     view()
         .flex_row()
+        .self_start()
+        .flex_shrink_0()
         .items_center()
         .gap(px(2.0))
         .p(px(2.0))

@@ -3032,3 +3032,73 @@ fn filter_chip_omits_leading_checkmark_and_roving_controls_focus_on_click() {
     assert_eq!(ask_stop, Some(false));
     assert_eq!(tray_stop, Some(true));
 }
+
+#[test]
+fn segmented_groups_hug_content_instead_of_stretching_in_columns() {
+    #[component]
+    fn SegmentedHugApp() -> impl IntoElement {
+        view()
+            .test_id("seg-col")
+            .w(px(420.0))
+            .gap_2()
+            .child(
+                segmented_text_group()
+                    .test_id("seg-text-group")
+                    .child(segmented_text_item(|| true, "左", || {}))
+                    .child(segmented_text_item(|| false, "右", || {})),
+            )
+            .child(
+                view()
+                    .test_id("theme-seg-wrap")
+                    .child(bento::shell::theme_mode_segmented(
+                        || ThemeMode::System,
+                        |_| {},
+                    )),
+            )
+    }
+
+    let tokens = nsh_base::tokens_of(Some(DEFAULT_THEME_JSON)).expect("tokens");
+    let mut cfg = nsh_engine::EngineConfig::new(
+        nsh_testing::windowed_root_with::<SegmentedHugApp>(|| ()).tokens(tokens),
+    );
+    cfg.viewport = nsh_engine::Size::new(Points(480.0), Points(320.0));
+    cfg.environment.os = Os::Windows;
+    cfg.environment.idiom = Idiom::Desktop;
+    let mut app = nsh_testing::Headless::start(cfg).expect("start headless");
+    app.wait_for("左").expect("initial frame");
+
+    let seg_bounds = app
+        .screen()
+        .layout("id:seg-text-group")
+        .expect("query seg-text-group")
+        .expect("seg-text-group bounds")
+        .bounds;
+    assert!(
+        seg_bounds.size.width.0 < 200.0,
+        "segmented_text_group stretched to {} inside 420px column",
+        seg_bounds.size.width.0
+    );
+
+    let theme_wrap_bounds = app
+        .screen()
+        .layout("id:theme-seg-wrap")
+        .expect("query theme-seg-wrap")
+        .expect("theme-seg-wrap bounds")
+        .bounds;
+    assert!(
+        theme_wrap_bounds.size.width.0 >= 400.0,
+        "sanity check: wrapper spans column"
+    );
+    let light_sel = format!("label:{}", ThemeMode::Light.label());
+    let sun_bounds = app
+        .screen()
+        .layout(&light_sel)
+        .expect("query sun segment")
+        .expect("sun segment bounds")
+        .bounds;
+    assert!(
+        sun_bounds.size.width.0 <= 32.0,
+        "theme_mode_segmented item stretched unexpectedly to {}",
+        sun_bounds.size.width.0
+    );
+}
