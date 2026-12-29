@@ -250,21 +250,23 @@ impl NoticeCenter {
                     .z_index(10)
                     .pointer_events(PointerEvents::BoxNone)
                     .child(
-                        view()
-                            .max_w(relative(1.0))
-                            .min_w(px(0.0))
-                            .on_mouse_enter(move |_: &MouseEvent| center.set_paused(true))
-                            .on_mouse_leave(move |_: &MouseEvent| center.set_paused(false))
-                            .child(notice_toast(
-                                move || center.display_text(),
-                                move || {
-                                    center
-                                        .current()
-                                        .map(|n| n.tone.color())
-                                        .unwrap_or_else(|| theme().muted_foreground)
-                                },
-                                move || center.clear(),
-                            )),
+                        view().max_w(relative(1.0)).min_w(px(0.0)).child(
+                            view()
+                                .max_w(px(560.0))
+                                .min_w(px(0.0))
+                                .on_mouse_enter(move |_: &MouseEvent| center.set_paused(true))
+                                .on_mouse_leave(move |_: &MouseEvent| center.set_paused(false))
+                                .child(notice_toast(
+                                    move || center.display_text(),
+                                    move || {
+                                        center
+                                            .current()
+                                            .map(|n| n.tone.color())
+                                            .unwrap_or_else(|| theme().muted_foreground)
+                                    },
+                                    move || center.clear(),
+                                )),
+                        ),
                     )
             },
         )

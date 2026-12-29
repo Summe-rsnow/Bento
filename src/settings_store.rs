@@ -10,7 +10,7 @@ use crate::i18n::{BentoLocale, set_bento_locale};
 use crate::keymap::{DesktopKeymap, PersistedKeymap};
 use crate::motion::{MotionPreference, set_motion_preference};
 use crate::shell::{CloseBehavior, ThemeMode};
-use crate::theme_accent::{bind_accent_theme, normalize_hex};
+use crate::theme_accent::{bind_accent_theme, clamp_font_scale, normalize_hex};
 
 fn normalize_accent_value(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -68,6 +68,7 @@ impl AppSettingsStore {
             .and_then(|raw| serde_json::from_str::<AppSettingsData>(&raw).ok())
             .map(|mut parsed| {
                 parsed.accent = normalize_accent_value(&parsed.accent);
+                parsed.font_scale = clamp_font_scale(parsed.font_scale);
                 parsed
             })
             .unwrap_or(defaults);
@@ -136,7 +137,7 @@ impl AppSettingsStore {
     }
 
     pub fn set_font_scale(&self, scale: Option<f32>) {
-        let clamped = scale.map(|v| v.clamp(0.75, 1.75));
+        let clamped = clamp_font_scale(scale);
         self.update(|d| d.font_scale = clamped);
     }
 
@@ -221,6 +222,16 @@ mod tests {
             store.set_close_behavior(CloseBehavior::Tray);
             store.set_theme_mode(ThemeMode::Dark);
             assert_eq!(motion_preference(), MotionPreference::Reduced);
+
+            // Unified clamp matches theme_accent::MAX_FONT_SCALE (1.60) and rejects non-finite/non-positive values.
+            store.set_font_scale(Some(1.75));
+            assert_eq!(
+                store.font_scale(),
+                Some(crate::theme_accent::MAX_FONT_SCALE)
+            );
+            store.set_font_scale(Some(f32::NAN));
+            assert_eq!(store.font_scale(), None);
+            store.set_font_scale(Some(1.25));
 
             let reloaded =
                 AppSettingsStore::load_or_default("test.app.settings", AppSettingsData::default());

@@ -35,20 +35,39 @@ jobs:
       - name: Guard against local overrides and style regressions
         shell: bash
         run: |
-          if grep -Eq '^[[:space:]]*\[patch\.' Cargo.toml; then
-            echo "::error::Uncommented [patch] block found in Cargo.toml"
-            exit 1
-          fi
-          if grep -Eq '^[[:space:]]*(bento|mochi)[[:space:]]*=[[:space:]]*\{([^}]*[[:space:],])?path[[:space:]]*=' Cargo.toml; then
-            echo "::error::Uncommented local path dependency for bento/mochi found in Cargo.toml"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import sys, tomllib
+          with open("Cargo.toml", "rb") as f:
+              data = tomllib.load(f)
+          if data.get("patch"):
+              print("::error::Uncommented [patch] block found in Cargo.toml")
+              sys.exit(1)
+          def check_deps(table, ctx):
+              if not isinstance(table, dict):
+                  return
+              for name, spec in table.items():
+                  if isinstance(spec, dict):
+                      pkg = spec.get("package", name)
+                      if pkg in ("bento", "mochi") and "path" in spec:
+                          print(f"::error::Uncommented local path dependency for {pkg} in {ctx}.{name}")
+                          sys.exit(1)
+          for sec in ("dependencies", "dev-dependencies", "build-dependencies"):
+              check_deps(data.get(sec), sec)
+          for tgt, tdata in (data.get("target") or {}).items():
+              if isinstance(tdata, dict):
+                  for sec in ("dependencies", "dev-dependencies", "build-dependencies"):
+                      check_deps(tdata.get(sec), f"target.{tgt}.{sec}")
+          PY
           if grep -rnE 'rgb\(0x' src/; then
             echo "::error::Raw rgb(0x...) literal found in src/ (must use semantic tokens)"
             exit 1
           fi
           if grep -rnF '#[allow(unused_imports)]' src/; then
             echo "::error::#[allow(unused_imports)] block found in src/"
+            exit 1
+          fi
+          if grep -rnE '<svg\b' src/; then
+            echo "::error::Inline <svg> markup found in src/ (store icons as assets/icons/*.svg)"
             exit 1
           fi
 
@@ -87,11 +106,43 @@ jobs:
       - name: Guard against local overrides and style regressions
         shell: pwsh
         run: |
-          if (Select-String -Path Cargo.toml -Pattern '^\s*\[patch\.' -Quiet) {
+          $raw = [System.IO.File]::ReadAllText('Cargo.toml', [System.Text.Encoding]::UTF8)
+          $lines = $raw -split '\r?\n' | ForEach-Object {
+            $inS = $false; $inD = $false; $esc = $false; $out = $_
+            for ($i = 0; $i -lt $_.Length; $i++) {
+              $ch = $_[$i]
+              if ($esc) { $esc = $false; continue }
+              if ($inD -and $ch -eq '\') { $esc = $true; continue }
+              if (-not $inS -and $ch -eq '"') { $inD = -not $inD; continue }
+              if (-not $inD -and $ch -eq "'") { $inS = -not $inS; continue }
+              if (-not $inS -and -not $inD -and $ch -eq '#') { $out = $_.Substring(0, $i); break }
+            }
+            $out
+          }
+          $clean = ($lines -join "`n")
+          if ($clean -match '(?m)^[ \t]*\[patch\.') {
             throw "Uncommented [patch] block found in Cargo.toml"
           }
-          if (Select-String -Path Cargo.toml -Pattern '^[ \t]*(bento|mochi)\s*=\s*\{[^}]*\bpath\s*=' -Quiet) {
-            throw "Uncommented local path dependency for bento/mochi found in Cargo.toml"
+          $collapsed = [regex]::Replace($clean, '(?s)\{[^}]*\}', { param($m) $m.Value -replace '\r?\n', ' ' })
+          $section = ''
+          foreach ($ln in ($collapsed -split '\r?\n')) {
+            $t = $ln.Trim()
+            if (-not $t) { continue }
+            if ($t -match '^\[([^\]]+)\]$') { $section = $matches[1].Trim(); continue }
+            if ($section -match '\.(bento|mochi)$' -and $t -match '^path\s*=') {
+              throw "Uncommented local table path dependency for bento/mochi in [$section]"
+            }
+            if ($section -match '^(?:target\.[^.]+\.)?(?:dev-|build-)?dependencies$' -or $section -match '^workspace\.dependencies$') {
+              if ($t -match '^(?:bento|mochi)\s*=\s*\{[^}]*\bpath\s*=' -or $t -match '^(?:bento|mochi)\.path\s*=' -or $t -match '\{[^}]*\bpackage\s*=\s*["''](bento|mochi)["''][^}]*\bpath\s*=' -or $t -match '\{[^}]*\bpath\s*=[^}]*\bpackage\s*=\s*["''](bento|mochi)["'']') {
+                throw "Uncommented local path dependency for bento/mochi in [$section]: $t"
+              }
+            }
+            if ($section -match 'dependencies\.[^.]+$' -and $t -match '^package\s*=\s*["''](bento|mochi)["'']') {
+              $secBody = [regex]::Match($clean, "(?ms)^\[$([regex]::Escape($section))\][^\r\n]*\r?\n(.*?)(?=^\[|\z)").Groups[1].Value
+              if ($secBody -match '(?m)^[ \t]*path\s*=') {
+                throw "Uncommented aliased local path dependency for bento/mochi in [$section]"
+              }
+            }
           }
           $rgbHits = Get-ChildItem -Path src -Recurse -Filter *.rs | Select-String -Pattern 'rgb\(0x' -CaseSensitive
           if ($rgbHits) {
@@ -102,6 +153,11 @@ jobs:
           if ($unusedHits) {
             $unusedHits | ForEach-Object { Write-Error $_.ToString() }
             throw "#[allow(unused_imports)] found in src/"
+          }
+          $svgHits = Get-ChildItem -Path src -Recurse -Filter *.rs | Select-String -Pattern '<svg\b'
+          if ($svgHits) {
+            $svgHits | ForEach-Object { Write-Error $_.ToString() }
+            throw "Inline <svg> markup found in src/ (store icons as assets/icons/*.svg)"
           }
 
       - uses: dtolnay/rust-toolchain@stable
@@ -134,14 +190,29 @@ jobs:
       - name: Guard against local overrides and style regressions
         shell: bash
         run: |
-          if grep -Eq '^[[:space:]]*\[patch\.' Cargo.toml; then
-            echo "::error::Uncommented [patch] block found in Cargo.toml"
-            exit 1
-          fi
-          if grep -Eq '^[[:space:]]*(bento|mochi)[[:space:]]*=[[:space:]]*\{([^}]*[[:space:],])?path[[:space:]]*=' Cargo.toml; then
-            echo "::error::Uncommented local path dependency for bento/mochi found in Cargo.toml"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import sys, tomllib
+          with open("Cargo.toml", "rb") as f:
+              data = tomllib.load(f)
+          if data.get("patch"):
+              print("::error::Uncommented [patch] block found in Cargo.toml")
+              sys.exit(1)
+          def check_deps(table, ctx):
+              if not isinstance(table, dict):
+                  return
+              for name, spec in table.items():
+                  if isinstance(spec, dict):
+                      pkg = spec.get("package", name)
+                      if pkg in ("bento", "mochi") and "path" in spec:
+                          print(f"::error::Uncommented local path dependency for {pkg} in {ctx}.{name}")
+                          sys.exit(1)
+          for sec in ("dependencies", "dev-dependencies", "build-dependencies"):
+              check_deps(data.get(sec), sec)
+          for tgt, tdata in (data.get("target") or {}).items():
+              if isinstance(tdata, dict):
+                  for sec in ("dependencies", "dev-dependencies", "build-dependencies"):
+                      check_deps(tdata.get(sec), f"target.{tgt}.{sec}")
+          PY
 
       - uses: dtolnay/rust-toolchain@stable
         with:

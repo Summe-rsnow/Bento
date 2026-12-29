@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 pub use controller::*;
 
-use escaping::validate_app_name;
+use escaping::{validate_app_name, validate_args};
 use platform::{platform_disable, platform_enable, platform_is_enabled, platform_matches};
 
 /// Canonical command-line argument passed by Bento autostart entries so launch-at-login
@@ -188,6 +188,7 @@ impl AutoStartConfig {
         mut disable_fn: impl FnMut(&str) -> io::Result<()>,
     ) -> io::Result<()> {
         let (name, legacy) = self.validated_names()?;
+        validate_args(&self.args)?;
         let exe = self.resolve_exe_path()?;
         enable_fn(name, &exe, &self.args)?;
         for old in legacy {
@@ -214,6 +215,7 @@ impl AutoStartConfig {
         mut exists_fn: impl FnMut(&str) -> io::Result<bool>,
     ) -> io::Result<bool> {
         let (name, legacy) = self.validated_names()?;
+        validate_args(&self.args)?;
         let exe = self.resolve_exe_path()?;
         if !matches_fn(name, &exe, &self.args)? {
             return Ok(false);

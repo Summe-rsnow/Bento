@@ -236,17 +236,23 @@ fn accent_chip(
         .ease_in_out()
         .duration(move || effective_duration_for(MotionToken::Selection))
         .focus_visible(focus_ring);
+    let dot_rx = dot_color.into_reactive();
+    let dot_check = dot_rx.clone();
     btn.child(
         view()
             .w(px(14.0))
             .h(px(14.0))
             .rounded_full()
-            .bg(dot_color)
+            .bg(dot_rx)
             .items_center()
             .justify_center()
             .style_when(active, |s| s.border_1().border_color(move || theme().ring))
-            .child(when(active, || {
-                svg_icon(icons::CHECK, 9.0, move || theme().primary_foreground)
+            .child(when(active, move || {
+                let dot_check = dot_check.clone();
+                svg_icon(icons::CHECK, 9.0, move || {
+                    let c = dot_check.get();
+                    AdaptiveColor::new(c.light.readable_text(), c.dark.readable_text())
+                })
             })),
     )
     .child(

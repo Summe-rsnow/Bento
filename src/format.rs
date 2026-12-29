@@ -176,6 +176,40 @@ pub fn format_filetime_local(ft: i64) -> Option<String> {
     }
 }
 
+/// Quotes a value as a PowerShell 5.1+ single-quoted literal safe against ASCII `'`
+/// and PowerShell 5.1 curly single-quote delimiters (`U+2018`–`U+201B`).
+///
+/// Curly single quotes are emitted as `[string][char]0x201x` expressions inside `$(...)`
+/// so no literal curly quote ever appears in the generated script text.
+pub fn ps_single_quote(value: &str) -> String {
+    let has_curly = value
+        .chars()
+        .any(|c| matches!(c, '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}'));
+    if !has_curly {
+        return format!("'{}'", value.replace('\'', "''"));
+    }
+
+    let mut parts: Vec<String> = Vec::new();
+    let mut chunk = String::new();
+    let flush_chunk = |parts: &mut Vec<String>, chunk: &mut String| {
+        if !chunk.is_empty() {
+            parts.push(format!("'{}'", chunk.replace('\'', "''")));
+            chunk.clear();
+        }
+    };
+    for ch in value.chars() {
+        match ch {
+            '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => {
+                flush_chunk(&mut parts, &mut chunk);
+                parts.push(format!("[string][char]0x{:04x}", ch as u32));
+            }
+            _ => chunk.push(ch),
+        }
+    }
+    flush_chunk(&mut parts, &mut chunk);
+    format!("$({})", parts.join(" + "))
+}
+
 /// Sanitizes an untrusted string into a single cross-platform (Windows & Unix) safe
 /// filename segment, returning `"untitled"` if nothing remains.
 ///
@@ -356,5 +390,28 @@ mod tests {
         assert_eq!(sanitize_filename_segment("COM3"), "_COM3");
         assert_eq!(sanitize_filename_segment("lpt9.json"), "_lpt9.json");
         assert_eq!(sanitize_filename_segment("console"), "console");
+    }
+
+    #[test]
+    fn ps_single_quote_hardens_ascii_and_curly_single_quotes() {
+        assert_eq!(ps_single_quote(""), "''");
+        assert_eq!(ps_single_quote("plain value"), "'plain value'");
+        assert_eq!(ps_single_quote("it's ok"), "'it''s ok'");
+        assert_eq!(ps_single_quote("\u{2018}"), "$([string][char]0x2018)");
+        assert_eq!(ps_single_quote("\u{2019}"), "$([string][char]0x2019)");
+        assert_eq!(ps_single_quote("\u{201A}"), "$([string][char]0x201a)");
+        assert_eq!(ps_single_quote("\u{201B}"), "$([string][char]0x201b)");
+        let mixed = ps_single_quote("it's \u{2018}a\u{2019}\u{201A}b\u{201B}");
+        assert_eq!(
+            mixed,
+            "$('it''s ' + [string][char]0x2018 + 'a' + [string][char]0x2019 + [string][char]0x201a + 'b' + [string][char]0x201b)"
+        );
+        for curly in ['\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'] {
+            assert!(
+                !mixed.contains(curly),
+                "output must not contain U+{:04X}",
+                curly as u32
+            );
+        }
     }
 }

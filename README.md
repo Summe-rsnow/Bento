@@ -67,10 +67,10 @@
 
 ```toml
 [dependencies]
-bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.2.5" }
+bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.3.0" }
 
 # 离线应用（如 Mango）可关闭 `updater` 以裁剪 `ureq` + `rustls`：
-# bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.2.5", default-features = false, features = ["desktop", "mobile", "keymap", "tray", "autostart"] }
+# bento = { git = "https://github.com/Summe-rsnow/Bento.git", tag = "v2.3.0", default-features = false, features = ["desktop", "mobile", "keymap", "tray", "autostart"] }
 ```
 
 下游工程可直接复用 `Summe-rsnow/Bento/.github/workflows/reusable-{ci,release-windows,release-android}.yml@v2.2.5` 标准化 CI 与 Windows / Android 单架构发版流水线。

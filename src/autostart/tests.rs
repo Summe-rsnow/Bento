@@ -80,6 +80,16 @@ fn renders_linux_desktop_entry_with_exec_escaping() {
     assert!(entry.contains("Name=Sundae\n"));
     assert!(entry.contains("Exec=\"/opt/My Apps/sundae\" --minimized \"--fmt=%%s\\$1\"\n"));
     assert!(entry.contains("X-GNOME-Autostart-enabled=true\n"));
+
+    let injected = render_linux_desktop_entry(
+        "Sundae",
+        Path::new("/opt/sundae"),
+        &["--ok\nExec=/bin/evil\r\n\0".to_owned()],
+    );
+    assert!(
+        !injected.contains("\nExec=/bin/evil"),
+        "newlines in args must never inject .desktop keys: {injected:?}"
+    );
 }
 
 #[test]
@@ -111,6 +121,21 @@ fn config_builder_preserves_fields_and_rejects_empty_exe_path() {
     let invalid_legacy = AutoStartConfig::new("com.xcmm.wonton").with_legacy_name("bad/name");
     assert!(invalid_legacy.is_enabled().is_err());
     assert!(invalid_legacy.disable().is_err());
+
+    for bad_arg in ["--a\nExec=evil", "--b\rflag", "--c\0nul"] {
+        let bad = AutoStartConfig::new("com.xcmm.wonton")
+            .with_exe_path(r"C:\Apps\wonton.exe")
+            .with_arg(bad_arg);
+        assert!(
+            bad.enable_with(|_, _, _| Ok(()), |_| Ok(())).is_err(),
+            "expected error for arg {bad_arg:?}"
+        );
+        assert!(
+            bad.matches_registration_with(|_, _, _| Ok(true), |_| Ok(false))
+                .is_err(),
+            "expected matches error for arg {bad_arg:?}"
+        );
+    }
 }
 
 #[test]

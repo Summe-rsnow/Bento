@@ -27,20 +27,39 @@ jobs:
       - name: Guard against local overrides and style regressions
         shell: bash
         run: |
-          if grep -En '^[[:space:]]*\[patch\.' Cargo.toml; then
-            echo 'Remove local Cargo patches before publishing.' >&2
-            exit 1
-          fi
-          if grep -En '^[[:space:]]*(bento|mochi)[[:space:]]*=[[:space:]]*\{([^}]*[[:space:],])?path[[:space:]]*=' Cargo.toml; then
-            echo 'Remove local bento/mochi path overrides before publishing.' >&2
-            exit 1
-          fi
+          python3 - <<'PY'
+          import sys, tomllib
+          with open("Cargo.toml", "rb") as f:
+              data = tomllib.load(f)
+          if data.get("patch"):
+              print("Remove local Cargo [patch] entries before publishing.", file=sys.stderr)
+              sys.exit(1)
+          def check_deps(table, ctx):
+              if not isinstance(table, dict):
+                  return
+              for name, spec in table.items():
+                  if isinstance(spec, dict):
+                      pkg = spec.get("package", name)
+                      if pkg in ("bento", "mochi") and "path" in spec:
+                          print(f"Remove local path override for {pkg} in {ctx}.{name}.", file=sys.stderr)
+                          sys.exit(1)
+          for sec in ("dependencies", "dev-dependencies", "build-dependencies"):
+              check_deps(data.get(sec), sec)
+          for tgt, tdata in (data.get("target") or {}).items():
+              if isinstance(tdata, dict):
+                  for sec in ("dependencies", "dev-dependencies", "build-dependencies"):
+                      check_deps(tdata.get(sec), f"target.{tgt}.{sec}")
+          PY
           if grep -rnE 'rgb\(0x' src/; then
             echo 'Raw rgb(0x...) literal found in src/.' >&2
             exit 1
           fi
           if grep -rnF '#[allow(unused_imports)]' src/; then
             echo '#[allow(unused_imports)] found in src/.' >&2
+            exit 1
+          fi
+          if grep -rnE --exclude='icons.rs' '<svg\b' src/ || grep -rnE '<svg\b' src/ --include='icons.rs' | grep -v '^src/ui/icons\.rs:'; then
+            echo 'Inline <svg> markup found in src/ outside Bento src/ui/icons.rs.' >&2
             exit 1
           fi
 

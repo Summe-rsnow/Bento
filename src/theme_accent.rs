@@ -146,13 +146,23 @@ pub fn default_accent_for_platform() -> &'static str {
     }
 }
 
-/// Applies a global application font scale via NSH 0.10.0 [`set_font_scale`] (`None` restores
-/// system default; finite `Some(s)` is clamped to `0.75..=1.60`).
-pub fn apply_font_scale(scale: Option<f32>) {
-    let clamped = scale
+/// Lower bound for global application font scaling.
+pub const MIN_FONT_SCALE: f32 = 0.75;
+/// Upper bound for global application font scaling.
+pub const MAX_FONT_SCALE: f32 = 1.60;
+
+/// Normalizes an optional font scale factor, dropping non-positive / non-finite values
+/// and clamping finite values to [`MIN_FONT_SCALE`]..=[`MAX_FONT_SCALE`].
+pub fn clamp_font_scale(scale: Option<f32>) -> Option<f32> {
+    scale
         .filter(|s| s.is_finite() && *s > 0.0)
-        .map(|s| s.clamp(0.75, 1.60));
-    set_font_scale(clamped);
+        .map(|s| s.clamp(MIN_FONT_SCALE, MAX_FONT_SCALE))
+}
+
+/// Applies a global application font scale via NSH 0.10.0 [`set_font_scale`] (`None` restores
+/// system default; finite `Some(s)` is clamped to [`MIN_FONT_SCALE`]..=[`MAX_FONT_SCALE`]).
+pub fn apply_font_scale(scale: Option<f32>) {
+    set_font_scale(clamp_font_scale(scale));
 }
 
 /// Resolves a stored accent setting (preset id like `"sakura"`, `"default"`, `"system"`,

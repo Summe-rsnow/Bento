@@ -390,6 +390,20 @@ fn mobile_aware_notice_overlay_frame(
                 px(0.0)
             }
         })
+        .pl(move || {
+            if is_mobile_platform() {
+                px(effective_safe_insets().left)
+            } else {
+                px(0.0)
+            }
+        })
+        .pr(move || {
+            if is_mobile_platform() {
+                px(effective_safe_insets().right)
+            } else {
+                px(0.0)
+            }
+        })
         .z_index(60)
         .pointer_events(PointerEvents::BoxNone)
         .child(

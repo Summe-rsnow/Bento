@@ -63,6 +63,11 @@ pub fn shortcut_recorder_button(
     let on_change_reset = on_persisted_change.clone();
     let on_change_replace = on_persisted_change;
 
+    let aid_cleanup = Rc::clone(&action_id);
+    cleanup(move || {
+        keymap.stop_recording_action(&aid_cleanup);
+    });
+
     let toggle_record = move || {
         if keymap.is_recording_action_untracked(&aid_press) {
             keymap.stop_recording_action(&aid_press);
@@ -392,4 +397,79 @@ pub fn keymap_settings_card(
                 )),
         )
         .child(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unmounting_shortcut_recorder_clears_recording_state() {
+        use nsh_core::element::Root;
+        use nsh_core::{ApproxTextEngine, Core, EventKind, EventPayload, MountItem, PressEvent};
+
+        let mut core = Core::new(ApproxTextEngine, size(px(640.0), px(400.0)));
+        #[component]
+        fn RecorderHost() -> impl IntoElement {
+            let km = DesktopKeymap::with_desktop_defaults();
+            let show = signal(true);
+            view()
+                .child(view().test_id("start-rec").on_press(move || {
+                    km.start_recording_action(crate::keymap::actions::APP_SETTINGS)
+                }))
+                .child(view().test_id("hide-rec").on_press(move || show.set(false)))
+                .child(text(move || format!("recording:{}", km.is_recording())))
+                .child(when(
+                    move || show.get(),
+                    move || {
+                        shortcut_recorder_button(km, crate::keymap::actions::APP_SETTINGS, || {})
+                    },
+                ))
+        }
+
+        core.mount_root(&Root::of::<RecorderHost>());
+        let init = core.commit().unwrap();
+        let find_id = |test_id: &str| {
+            init.items
+                .iter()
+                .find_map(|i| match i {
+                    MountItem::ViewProps { id, props }
+                        if props.test_id.as_deref() == Some(test_id) =>
+                    {
+                        Some(*id)
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let has_text = |b: &nsh_core::MountBatch, expected: &str| {
+            b.items
+                .iter()
+                .any(|i| matches!(i, MountItem::Text { text, .. } if text.text == expected))
+        };
+        assert!(has_text(&init, "recording:false"));
+
+        let start_id = find_id("start-rec");
+        let hide_id = find_id("hide-rec");
+        core.component_event(
+            start_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
+        core.run_component_tasks();
+        let started = core.commit().unwrap();
+        assert!(has_text(&started, "recording:true"));
+
+        core.component_event(
+            hide_id,
+            EventKind::Press,
+            &EventPayload::Press(PressEvent::default()),
+        );
+        core.run_component_tasks();
+        let unmounted = core.commit().unwrap();
+        assert!(
+            has_text(&unmounted, "recording:false"),
+            "unmounting shortcut_recorder_button mid-record must clear recording state"
+        );
+    }
 }

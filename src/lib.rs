@@ -23,7 +23,7 @@ pub mod updater;
 pub use autostart::{
     AUTOSTART_SILENT_ARG, AutoStartConfig, has_silent_launch_arg, is_silent_launch,
 };
-pub use format::sanitize_filename_segment;
+pub use format::{ps_single_quote, sanitize_filename_segment};
 pub use i18n::{
     BentoLocale, LocaleCatalog, bento_locale, bento_locale_untracked, set_bento_locale,
 };

@@ -26,6 +26,18 @@ pub(super) fn validate_app_name(raw: &str) -> io::Result<&str> {
     Ok(trimmed)
 }
 
+pub(super) fn validate_args(args: &[String]) -> io::Result<()> {
+    for arg in args {
+        if arg.contains(['\0', '\r', '\n']) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "autostart arg contains control characters (NUL/CR/LF)",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Strips Windows extended-length path prefixes (`\\?\` / `\\?\UNC\`) that Explorer's
 /// `Run` key launcher does not accept cleanly.
 #[cfg(any(target_os = "windows", test))]
@@ -190,7 +202,6 @@ pub(super) fn quote_desktop_exec_arg(arg: &str) -> String {
             matches!(
                 c,
                 ' ' | '\t'
-                    | '\n'
                     | '"'
                     | '\''
                     | '\\'
@@ -216,6 +227,7 @@ pub(super) fn quote_desktop_exec_arg(arg: &str) -> String {
     }
     for ch in arg.chars() {
         match ch {
+            '\0' | '\r' | '\n' => {}
             '"' | '`' | '$' | '\\' => {
                 out.push('\\');
                 out.push(ch);

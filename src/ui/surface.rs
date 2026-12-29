@@ -271,11 +271,11 @@ where
                 .text_color(move || theme().foreground),
         );
     if let Some((action_label, on_action)) = action_cta {
-        row = row.child(
-            view()
-                .flex_shrink_0()
-                .child(action_sm(ButtonKind::Ghost, action_label, on_action)),
-        );
+        row = row.child(view().flex_shrink_0().child(action_sm(
+            ButtonKind::Ghost,
+            action_label,
+            on_action,
+        )));
     }
     row.child({
         let dismiss_label =
