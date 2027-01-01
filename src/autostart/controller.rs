@@ -2,7 +2,7 @@
 
 use std::io;
 
-use nsh_core::prelude::global;
+use nsh_core::prelude::{global, spawn};
 
 use crate::i18n::{self, CopyKey, bento_locale_untracked};
 use crate::shell::NoticeCenter;
@@ -72,12 +72,16 @@ pub fn init_autostart_with_args(
     {
         log::warn!("failed to migrate autostart entry for {app_id}: {err}");
     }
-    global::<AutoStartState>().set(AutoStartState {
+    let next_state = AutoStartState {
         app_id: Some(app_id),
         legacy_name,
         args,
         enabled,
         test_mode: false,
+    };
+    // Defer the reactive write out of any caller's component body (NSH 0.12.0 debug warning).
+    spawn(async move {
+        global::<AutoStartState>().set(next_state);
     });
 }
 

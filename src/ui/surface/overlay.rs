@@ -3,9 +3,7 @@
 use nsh_base::{dialog, theme};
 use nsh_core::prelude::*;
 
-use crate::motion::{
-    DIALOG_ENTER_SCALE, OVERLAY_ENTER_MS, OVERLAY_SHIFT_PT, is_reduced_motion,
-};
+use crate::motion::{DIALOG_ENTER_SCALE, OVERLAY_ENTER_MS, OVERLAY_SHIFT_PT, is_reduced_motion};
 
 use super::super::button::{ButtonKind, action, action_sm};
 use super::super::progress::{progress_bar, progress_bar_indeterminate};
