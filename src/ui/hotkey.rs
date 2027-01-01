@@ -2,18 +2,19 @@
 
 use std::rc::Rc;
 
-use nsh_base::theme;
+use nsh_base::{button as base_button, theme};
 use nsh_core::prelude::*;
 
 use crate::hotkey::{HotkeyBinding, HotkeyStatus};
 use crate::i18n::{self, CopyKey, bento_locale};
+use crate::motion::{MotionToken, PRESS_SCALE, effective_duration_for, effective_scale};
 
-use super::button::{ButtonKind, action_busy};
+use super::button::{ButtonKind, action_busy, hint_tooltip};
 use super::icons::{self, svg_icon};
 use super::input::{text_field, toggle_switch_labeled};
 use super::nav::filter_chip;
 use super::surface::status_badge;
-use super::{ValueTone, mono_font};
+use super::{RadiusTier, ValueTone, focus_ring, mono_font, radius_tier};
 
 /// Built-in global hotkey preset combinations offered by [`hotkey_editor`].
 pub const DEFAULT_HOTKEY_PRESETS: &[&str] = &["alt+space", "ctrl+shift+space", "ctrl+alt+f"];
@@ -44,6 +45,32 @@ pub fn hotkey_badge(label: impl IntoReactive<SharedString>) -> impl IntoElement 
                 .tabular_nums()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(move || theme().muted_foreground),
+        )
+}
+
+/// Interactive pill wrapping [`hotkey_badge`] with tooltip and focus ring (e.g. status-bar shortcut entry).
+pub fn clickable_hotkey_badge(
+    label: impl IntoReactive<SharedString>,
+    tooltip_label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let tooltip_reactive = tooltip_label.into_reactive();
+    let a11y_label = tooltip_reactive.clone().map(Some);
+    view()
+        .flex_shrink_0()
+        .tooltip(hint_tooltip(tooltip_reactive))
+        .child(
+            base_button()
+                .on_press(on_press)
+                .accessibility_label(a11y_label)
+                .rounded(move || radius_tier(RadiusTier::Full))
+                .hover(|s| s.opacity(0.85))
+                .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
+                .transition()
+                .ease_out()
+                .duration(move || effective_duration_for(MotionToken::Hover))
+                .focus_visible(focus_ring)
+                .child(hotkey_badge(label)),
         )
 }
 

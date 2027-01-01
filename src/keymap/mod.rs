@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 mod bind;
 mod registry;
 mod shortcut;
+mod store;
 
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,7 @@ pub use shortcut::{
     ShortcutValidationError, format_shortcut_label, shortcut_from_key_event,
     validate_desktop_shortcut,
 };
+pub use store::KeymapStore;
 
 /// Canonical Bento desktop action identifiers (`BENTO_2_MOTION_PLAN.md` §00.5).
 pub mod actions {

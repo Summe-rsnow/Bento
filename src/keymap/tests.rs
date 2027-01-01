@@ -152,3 +152,50 @@ fn shortcut_from_key_event_normalizes_chords_and_ignores_bare_modifiers() {
         Some("f11")
     );
 }
+
+#[test]
+fn keymap_store_loads_persists_rebinds_and_respects_persist_enabled() {
+    use crate::testing::MemoryStorage;
+    use nsh_core::element::Root;
+    use nsh_core::prelude::*;
+    use nsh_core::{ApproxTextEngine, Core};
+
+    let storage = MemoryStorage::new();
+    let mut core = Core::new(ApproxTextEngine, size(px(800.0), px(600.0)));
+    core.set_storage(Some(storage.clone()));
+
+    #[component]
+    fn Harness() -> impl IntoElement {
+        let store = KeymapStore::new("test.keymap.v1", KeymapRegistry::with_desktop_defaults());
+        store.load();
+        assert!(store.display_label(actions::APP_SETTINGS).is_some());
+
+        let json = store
+            .rebind(actions::SEARCH_FOCUS, "ctrl+shift+k")
+            .expect("rebind succeeds")
+            .expect("persist returns json");
+        assert!(json.contains("search.focus"));
+
+        store.set_persist_enabled(false);
+        assert!(store.reset_all().is_none());
+
+        store.set_persist_enabled(true);
+        let reloaded = KeymapStore::new("test.keymap.v1", KeymapRegistry::with_desktop_defaults());
+        reloaded.load();
+        assert_eq!(
+            reloaded.keymap().read(|r| r
+                .effective_shortcut(actions::SEARCH_FOCUS)
+                .map(str::to_owned)),
+            Some("ctrl+shift+k".to_owned())
+        );
+
+        let _ = reloaded.reset_action(actions::SEARCH_FOCUS);
+        let _ = reloaded.unbind(actions::APP_REFRESH);
+        view()
+    }
+
+    core.mount_root(&Root::of::<Harness>());
+    let _ = core.commit();
+    let saved = storage.get("test.keymap.v1").expect("saved keymap");
+    assert!(saved.contains("app.refresh"));
+}

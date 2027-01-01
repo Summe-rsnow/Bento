@@ -68,6 +68,14 @@ pub fn shortcut_recorder_button(
         keymap.stop_recording_action(&aid_cleanup);
     });
 
+    // Align with `nsh_base::ShortcutInput`: suspend app/global shortcuts while recording.
+    let aid_suspend = Rc::clone(&action_id);
+    effect(move || {
+        if keymap.is_recording_action(&aid_suspend) {
+            nsh_core::element::suspend_shortcuts();
+        }
+    });
+
     let toggle_record = move || {
         if keymap.is_recording_action_untracked(&aid_press) {
             keymap.stop_recording_action(&aid_press);

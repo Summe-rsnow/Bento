@@ -206,6 +206,47 @@ pub fn status_badge(
         )
 }
 
+/// Slim, single-line conditional notice strip using semantic `status/*/surface` & `foreground` roles.
+pub fn inline_notice_bar(
+    tone: ValueTone,
+    icon_markup: &'static str,
+    message: impl IntoReactive<SharedString>,
+    trailing_action: impl IntoElement,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .px_3p5()
+        .py_2()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .border_1()
+        .border_color(move || tone.foreground_color().opacity(0.35))
+        .bg(move || tone.surface_color())
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Swap))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(icons::svg_icon(icon_markup, 15.0, move || {
+                    tone.foreground_color()
+                }))
+                .child(
+                    text(message)
+                        .text_xs()
+                        .number_of_lines(1)
+                        .text_color(move || theme().foreground),
+                ),
+        )
+        .child(view().flex_shrink_0().child(trailing_action))
+}
+
 /// A floating bottom feedback toast that occupies zero layout space in the main column (`I09`).
 pub fn notice_toast(
     message: impl Fn() -> String + 'static,

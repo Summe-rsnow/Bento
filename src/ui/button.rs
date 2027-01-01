@@ -110,6 +110,7 @@ pub fn action(
             size: ActionSize::Standard,
             icon_markup: None,
             show_busy_spinner: false,
+            el_ref: None,
         },
         label,
         || false,
@@ -131,6 +132,7 @@ pub fn action_disabled(
             size: ActionSize::Standard,
             icon_markup: None,
             show_busy_spinner: false,
+            el_ref: None,
         },
         label,
         disabled,
@@ -153,6 +155,7 @@ pub fn action_busy(
             size: ActionSize::Standard,
             icon_markup: None,
             show_busy_spinner: true,
+            el_ref: None,
         },
         label,
         busy,
@@ -173,6 +176,7 @@ pub fn action_sm(
             size: ActionSize::Compact,
             icon_markup: None,
             show_busy_spinner: false,
+            el_ref: None,
         },
         label,
         || false,
@@ -194,6 +198,7 @@ pub fn action_sm_disabled(
             size: ActionSize::Compact,
             icon_markup: None,
             show_busy_spinner: false,
+            el_ref: None,
         },
         label,
         disabled,
@@ -214,6 +219,7 @@ pub fn action_lg(
             size: ActionSize::Large,
             icon_markup: None,
             show_busy_spinner: false,
+            el_ref: None,
         },
         label,
         || false,
@@ -236,6 +242,7 @@ pub fn action_with_icon(
             size: ActionSize::Standard,
             icon_markup: Some(icon_markup),
             show_busy_spinner: false,
+            el_ref: None,
         },
         label,
         disabled,
@@ -244,15 +251,64 @@ pub fn action_with_icon(
     )
 }
 
-struct ActionSpec {
+/// A labeled 34pt action button with a leading 16pt icon slot that swaps to a busy spinner
+/// (respecting `is_reduced_motion()`) and disables activation while `busy` reads true.
+pub fn action_busy_with_icon(
+    kind: ButtonKind,
+    icon_markup: &'static str,
+    label: impl IntoReactive<SharedString>,
+    busy: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    build_action(
+        ActionSpec {
+            kind,
+            size: ActionSize::Standard,
+            icon_markup: Some(icon_markup),
+            show_busy_spinner: true,
+            el_ref: None,
+        },
+        label,
+        busy,
+        busy,
+        on_press,
+    )
+}
+
+/// Standard 34pt icon CTA exposing an [`ElementRef`] for keyboard focus restoration.
+pub fn action_with_icon_ref(
+    kind: ButtonKind,
+    icon_markup: &'static str,
+    label: impl IntoReactive<SharedString>,
+    el_ref: &ElementRef,
+    disabled: impl Fn() -> bool + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    build_action(
+        ActionSpec {
+            kind,
+            size: ActionSize::Standard,
+            icon_markup: Some(icon_markup),
+            show_busy_spinner: false,
+            el_ref: Some(el_ref),
+        },
+        label,
+        disabled,
+        || false,
+        on_press,
+    )
+}
+
+struct ActionSpec<'a> {
     kind: ButtonKind,
     size: ActionSize,
     icon_markup: Option<&'static str>,
     show_busy_spinner: bool,
+    el_ref: Option<&'a ElementRef>,
 }
 
 fn build_action(
-    spec: ActionSpec,
+    spec: ActionSpec<'_>,
     label: impl IntoReactive<SharedString>,
     disabled: impl Fn() -> bool + 'static,
     busy: impl Fn() -> bool + Copy + 'static,
@@ -263,8 +319,9 @@ fn build_action(
         size,
         icon_markup,
         show_busy_spinner,
+        el_ref,
     } = spec;
-    let element = base_button()
+    let mut element = base_button()
         .on_press(on_press)
         .disabled(disabled)
         .busy(busy)
@@ -281,6 +338,9 @@ fn build_action(
         .active(|s| s.scale(move || effective_scale(PRESS_SCALE)))
         .focus_visible(focus_ring)
         .disabled_style(|s| s.opacity(0.45));
+    if let Some(r) = el_ref {
+        element = element.element_ref(r);
+    }
 
     let compact = size == ActionSize::Compact;
     let emphasized = size == ActionSize::Large;
@@ -299,17 +359,37 @@ fn build_action(
 
     let leading_slot = move |fg: fn() -> AdaptiveColor| {
         if show_busy_spinner {
-            Some(
-                when(busy, move || {
+            if let Some(m) = icon_markup {
+                Some(
                     view()
                         .size(px(icon_size))
+                        .flex_shrink_0()
                         .items_center()
                         .justify_center()
-                        .style_when(move || !is_reduced_motion(), |s| s.animate_spin())
-                        .child(svg_icon(icons::ROTATE_CW, icon_size, fg))
-                })
-                .into_element(),
-            )
+                        .child(when(busy, move || {
+                            view()
+                                .size(px(icon_size))
+                                .items_center()
+                                .justify_center()
+                                .style_when(move || !is_reduced_motion(), |s| s.animate_spin())
+                                .child(svg_icon(icons::ROTATE_CW, icon_size, fg))
+                        }))
+                        .child(when(move || !busy(), move || svg_icon(m, icon_size, fg)))
+                        .into_element(),
+                )
+            } else {
+                Some(
+                    when(busy, move || {
+                        view()
+                            .size(px(icon_size))
+                            .items_center()
+                            .justify_center()
+                            .style_when(move || !is_reduced_motion(), |s| s.animate_spin())
+                            .child(svg_icon(icons::ROTATE_CW, icon_size, fg))
+                    })
+                    .into_element(),
+                )
+            }
         } else {
             icon_markup.map(|m| svg_icon(m, icon_size, fg).into_element())
         }

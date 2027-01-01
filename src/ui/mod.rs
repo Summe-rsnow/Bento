@@ -16,14 +16,15 @@ pub mod sheet;
 pub mod surface;
 
 pub use button::{
-    ButtonKind, IconKind, action, action_busy, action_disabled, action_lg, action_sm,
-    action_sm_disabled, action_with_icon, button, external_link, external_link_button,
-    hint_tooltip, icon_action, icon_action_disabled, icon_action_spinning_with_tip,
-    icon_action_with_tip, segmented_icon, segmented_icon_reactive, segmented_text_group,
-    segmented_text_item, segmented_text_item_disabled,
+    ButtonKind, IconKind, action, action_busy, action_busy_with_icon, action_disabled, action_lg,
+    action_sm, action_sm_disabled, action_with_icon, action_with_icon_ref, button, external_link,
+    external_link_button, hint_tooltip, icon_action, icon_action_disabled,
+    icon_action_spinning_with_tip, icon_action_with_tip, segmented_icon, segmented_icon_reactive,
+    segmented_text_group, segmented_text_item, segmented_text_item_disabled,
 };
 pub use hotkey::{
-    DEFAULT_HOTKEY_PRESETS, hotkey_badge, hotkey_editor, hotkey_editor_with_presets, hotkey_keycaps,
+    DEFAULT_HOTKEY_PRESETS, clickable_hotkey_badge, hotkey_badge, hotkey_editor,
+    hotkey_editor_with_presets, hotkey_keycaps,
 };
 pub use icons::{
     CachedTrayIcon, bento_brand_mark, brand_mark_svg, png_data_uri, svg_icon, svg_icon_by_name,
@@ -37,8 +38,9 @@ pub use input::{
 #[cfg(feature = "keymap")]
 pub use keymap::{keymap_settings_card, shortcut_recorder_button};
 pub use menu::{
-    styled_context_menu, styled_menu, styled_menu_item, styled_menu_item_checked,
-    styled_menu_item_with_shortcut, styled_menu_separator, styled_popover,
+    destructive_menu_item, menu_button_trigger, more_menu_trigger, styled_context_menu,
+    styled_menu, styled_menu_item, styled_menu_item_checked, styled_menu_item_with_shortcut,
+    styled_menu_separator, styled_popover,
 };
 pub use nav::{
     TabItem, TabStripVariant, bottom_nav_item, filter_chip, filter_chip_with_count,
@@ -47,8 +49,8 @@ pub use nav::{
 pub use progress::{progress_bar, progress_bar_indeterminate, progress_bar_labeled};
 pub use settings::{
     accent_color_picker, close_behavior_picker, close_behavior_radio_group,
-    close_behavior_selector, motion_preference_picker, section_title_with_icon, setting_row,
-    setting_row_action,
+    close_behavior_selector, motion_preference_picker, responsive_setting_row,
+    section_title_with_icon, setting_row, setting_row_action, touch_wrap,
 };
 pub use sheet::{
     ActionSheetItem, ActionSheetTone, BOTTOM_SHEET_MAX_WIDTH, BOTTOM_SHEET_MIN_PAD_X,
@@ -59,10 +61,11 @@ pub use sheet::{
 pub use surface::{
     async_state_shell, async_state_shell_with_stale, card, card_interactive, confirm_dialog,
     divider, empty_state, empty_state_with_action, form_field, form_field_with_feedback,
-    interactive_card_border, meta_row, modal_dialog, notice_toast, notice_toast_with_action,
-    page_scroll_body, page_scroll_body_adaptive, page_scroll_body_adaptive_padded,
-    progress_modal_content, progress_modal_dialog, section_header, skeleton_bar, skeleton_block,
-    status_badge, table_header_bar, table_header_cell, table_row_shell, toolbar_separator,
+    inline_notice_bar, interactive_card_border, meta_row, modal_dialog, notice_toast,
+    notice_toast_with_action, page_scroll_body, page_scroll_body_adaptive,
+    page_scroll_body_adaptive_padded, progress_modal_content, progress_modal_dialog,
+    section_header, skeleton_bar, skeleton_block, status_badge, table_header_bar,
+    table_header_cell, table_row_shell, toolbar_separator,
 };
 
 use nsh_base::theme;

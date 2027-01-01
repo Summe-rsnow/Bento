@@ -4,6 +4,7 @@
 #[cfg(feature = "autostart")]
 pub mod autostart;
 pub mod format;
+pub mod fs;
 pub mod hotkey;
 pub mod i18n;
 #[cfg(feature = "keymap")]

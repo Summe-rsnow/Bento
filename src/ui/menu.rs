@@ -8,7 +8,11 @@ use nsh_core::element::StyleRefinement;
 use nsh_core::prelude::*;
 
 use super::icons::{self, svg_icon};
-use super::{RadiusTier, mono_font, radius_tier};
+use super::{
+    BorderRole, ControlDensity, ControlRole, RadiusTier, SurfaceRole, TextRole, ValueTone,
+    border_color, control_color, focus_ring, mono_font, radius_tier, surface_color,
+    text_color_role,
+};
 use crate::motion::{MotionToken, effective_duration_for, is_reduced_motion};
 
 fn popover_surface_style(s: StyleRefinement) -> StyleRefinement {
@@ -219,4 +223,90 @@ pub fn styled_menu_separator() -> MenuSeparatorElement {
         .my_1()
         .mx(px(6.0))
         .bg(move || theme().border)
+}
+
+/// Quiet 28×28 `...` overflow trigger view for `styled_menu().trigger(...)`.
+pub fn more_menu_trigger(a11y_label: impl IntoReactive<SharedString>) -> View {
+    let size = ControlDensity::Compact.control_height();
+    view()
+        .label(a11y_label)
+        .w(px(size))
+        .h(px(size))
+        .items_center()
+        .justify_center()
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .hover(|s| s.bg(move || control_color(ControlRole::Hover)))
+        .active(|s| s.bg(move || control_color(ControlRole::Pressed)))
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .focus_visible(focus_ring)
+        .child(svg_icon(icons::MORE_HORIZONTAL, 15.0, move || {
+            text_color_role(TextRole::Secondary)
+        }))
+}
+
+/// Quiet icon+label trigger view for toolbar dropdown menus.
+pub fn menu_button_trigger(
+    icon_markup: &'static str,
+    label: impl IntoReactive<SharedString>,
+) -> View {
+    let label = label.into_reactive();
+    view()
+        .label(label.clone())
+        .h(px(ControlDensity::Standard.control_height()))
+        .px_3()
+        .flex_row()
+        .items_center()
+        .gap_1p5()
+        .rounded(move || radius_tier(RadiusTier::Md))
+        .border_1()
+        .border_color(move || border_color(BorderRole::Subtle))
+        .bg(move || surface_color(SurfaceRole::Base))
+        .hover(|s| s.bg(move || surface_color(SurfaceRole::Inset)))
+        .active(|s| s.bg(move || control_color(ControlRole::Pressed)))
+        .transition_colors()
+        .duration(move || effective_duration_for(MotionToken::Hover))
+        .focus_visible(focus_ring)
+        .child(svg_icon(icon_markup, 14.0, move || {
+            text_color_role(TextRole::Secondary)
+        }))
+        .child(
+            text(label)
+                .text_sm()
+                .text_color(move || text_color_role(TextRole::Primary)),
+        )
+}
+
+/// Destructive styled menu item for `styled_menu()` / `styled_context_menu()`.
+pub fn destructive_menu_item(
+    label: impl IntoReactive<SharedString>,
+    on_select: impl Fn() + 'static,
+) -> MenuItemElement {
+    let is_mobile = crate::shell::is_mobile_platform();
+    let label_el = text(label)
+        .flex_1()
+        .min_w(px(0.0))
+        .text_color(move || ValueTone::Bad.foreground_color());
+    let label_el = if is_mobile {
+        label_el.text_sm().font_weight(FontWeight::MEDIUM)
+    } else {
+        label_el.text_xs()
+    };
+    let icon_size = if is_mobile { 16.0 } else { 14.0 };
+    menu_item_base(on_select)
+        .hover(|s| s.bg(move || theme().destructive.opacity(0.12)))
+        .focus(|s| s.bg(move || theme().destructive.opacity(0.12)))
+        .active(|s| s.bg(move || theme().destructive.opacity(0.18)))
+        .child(
+            view()
+                .w(px(16.0))
+                .h(px(16.0))
+                .flex_shrink_0()
+                .items_center()
+                .justify_center()
+                .child(svg_icon(icons::TRASH, icon_size, move || {
+                    ValueTone::Bad.foreground_color()
+                })),
+        )
+        .child(label_el)
 }
