@@ -8,7 +8,7 @@ on:
     inputs:
       nsh-version:
         type: string
-        default: v0.11.1
+        default: v0.12.0
       abi:
         type: string
         default: arm64-v8a

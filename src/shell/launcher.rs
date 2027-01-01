@@ -1,4 +1,4 @@
-//! Cross-platform file manager and local document launchers backed by NSH 0.11.0 native APIs.
+//! Cross-platform file manager and local document launchers backed by NSH native APIs.
 
 use std::path::{Path, PathBuf};
 
@@ -55,7 +55,7 @@ fn runtime_unavailable() -> std::io::Error {
     )
 }
 
-/// Opens a local directory in the system file manager using NSH 0.11.0 `open_path`.
+/// Opens a local directory in the system file manager using NSH `open_path`.
 pub fn open_directory(path: &Path) -> std::io::Result<()> {
     validate_local_file_path(path)?;
     let abs = normalize_absolute_path(path)?;
@@ -66,7 +66,7 @@ pub fn open_directory(path: &Path) -> std::io::Result<()> {
     Err(runtime_unavailable())
 }
 
-/// Opens a local file (e.g. `manifest.json`) in the default editor/viewer using NSH 0.11.0 `open_path`.
+/// Opens a local file (e.g. `manifest.json`) in the default editor/viewer using NSH `open_path`.
 pub fn open_local_file(path: &Path) -> std::io::Result<()> {
     validate_local_file_path(path)?;
     let abs = normalize_absolute_path(path)?;
@@ -77,7 +77,7 @@ pub fn open_local_file(path: &Path) -> std::io::Result<()> {
     Err(runtime_unavailable())
 }
 
-/// Reveals and selects `path` in the system file manager using NSH 0.11.0 `reveal_path`
+/// Reveals and selects `path` in the system file manager using NSH `reveal_path`
 /// (falling back to opening its containing directory when `path` does not exist or is a root).
 pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     if path.as_os_str().is_empty() {
@@ -110,22 +110,22 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
     Err(runtime_unavailable())
 }
 
-/// Async NSH 0.11.0 native file/folder open (`open_path`).
+/// Async NSH native file/folder open (`open_path`).
 pub fn open_path_async(path: impl Into<PathBuf>) -> Answer<Result<(), String>> {
     open_path(path)
 }
 
-/// Async NSH 0.11.0 native file-manager reveal (`reveal_path`).
+/// Async NSH native file-manager reveal (`reveal_path`).
 pub fn reveal_path_async(path: impl Into<PathBuf>) -> Answer<Result<(), String>> {
     reveal_path(path)
 }
 
-/// Async NSH 0.11.0 native safe delete to OS Trash / Recycle Bin (`move_to_trash`).
+/// Async NSH native safe delete to OS Trash / Recycle Bin (`move_to_trash`).
 pub fn move_to_trash_async(path: impl Into<PathBuf>) -> Answer<Result<Option<PathBuf>, String>> {
     move_to_trash(path)
 }
 
-/// Async NSH 0.11.0 native system save dialog (`FileDialog::save_file`).
+/// Async NSH native system save dialog (`FileDialog::save_file`).
 pub fn pick_save_path_async(dialog: FileDialog) -> Answer<Result<Option<PathBuf>, String>> {
     dialog.save_file()
 }

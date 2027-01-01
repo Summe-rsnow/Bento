@@ -105,11 +105,13 @@ pub fn action(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Standard,
+            icon_markup: None,
+            show_busy_spinner: false,
+        },
         label,
-        None,
-        ActionSize::Standard,
-        false,
         || false,
         || false,
         on_press,
@@ -124,11 +126,13 @@ pub fn action_disabled(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Standard,
+            icon_markup: None,
+            show_busy_spinner: false,
+        },
         label,
-        None,
-        ActionSize::Standard,
-        false,
         disabled,
         || false,
         on_press,
@@ -144,11 +148,13 @@ pub fn action_busy(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Standard,
+            icon_markup: None,
+            show_busy_spinner: true,
+        },
         label,
-        None,
-        ActionSize::Standard,
-        true,
         busy,
         busy,
         on_press,
@@ -162,11 +168,13 @@ pub fn action_sm(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Compact,
+            icon_markup: None,
+            show_busy_spinner: false,
+        },
         label,
-        None,
-        ActionSize::Compact,
-        false,
         || false,
         || false,
         on_press,
@@ -181,11 +189,13 @@ pub fn action_sm_disabled(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Compact,
+            icon_markup: None,
+            show_busy_spinner: false,
+        },
         label,
-        None,
-        ActionSize::Compact,
-        false,
         disabled,
         || false,
         on_press,
@@ -199,11 +209,13 @@ pub fn action_lg(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Large,
+            icon_markup: None,
+            show_busy_spinner: false,
+        },
         label,
-        None,
-        ActionSize::Large,
-        false,
         || false,
         || false,
         on_press,
@@ -219,28 +231,39 @@ pub fn action_with_icon(
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     build_action(
-        kind,
+        ActionSpec {
+            kind,
+            size: ActionSize::Standard,
+            icon_markup: Some(icon_markup),
+            show_busy_spinner: false,
+        },
         label,
-        Some(icon_markup),
-        ActionSize::Standard,
-        false,
         disabled,
         || false,
         on_press,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_action(
+struct ActionSpec {
     kind: ButtonKind,
-    label: impl IntoReactive<SharedString>,
-    icon_markup: Option<&'static str>,
     size: ActionSize,
+    icon_markup: Option<&'static str>,
     show_busy_spinner: bool,
+}
+
+fn build_action(
+    spec: ActionSpec,
+    label: impl IntoReactive<SharedString>,
     disabled: impl Fn() -> bool + 'static,
     busy: impl Fn() -> bool + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
+    let ActionSpec {
+        kind,
+        size,
+        icon_markup,
+        show_busy_spinner,
+    } = spec;
     let element = base_button()
         .on_press(on_press)
         .disabled(disabled)

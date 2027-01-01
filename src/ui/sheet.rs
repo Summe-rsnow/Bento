@@ -63,6 +63,8 @@ pub fn bottom_sheet_surface_style(
         .border_l_1()
         .border_r_1()
         .shadow_lg()
+        // NSH 0.12.0 (#6556): Dialog/Sheet safe areas now include Android display cutouts.
+        // Verify on real Android hardware to ensure bottom/cutout padding is not doubled.
         .pb(move || px(effective_safe_insets().bottom + bottom_extra))
 }
 

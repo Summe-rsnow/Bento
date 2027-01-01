@@ -191,6 +191,9 @@ pub fn simulated_reduce_motion() -> bool {
 /// Reactively returns `true` when OS [`reduce_motion()`], [`set_simulated_reduce_motion`],
 /// or [`MotionPreference::Reduced`] is active.
 ///
+/// NSH 0.12.0 natively honors OS `reduce_motion()` inside `LayoutAnimation` and
+/// `ShaderTransition` (`#8311`, `#8998`); this unified helper remains essential for Bento's
+/// 3-state [`MotionPreference::Reduced`] override and gallery simulation.
 /// Always call this inside reactive closures (`move || ...`, `style_with`, `effect`)
 /// rather than snapshotting once at component mount.
 pub fn is_reduced_motion() -> bool {
@@ -198,7 +201,7 @@ pub fn is_reduced_motion() -> bool {
 }
 
 /// Reactively returns `true` when progressive glass materials (`GlassEffect`) may be
-/// rendered; enabled on Android 13+ as well since NSH 0.11.0 fixed backdrop blur under
+/// rendered; enabled on Android 13+ as well since NSH 0.11.0+ fixed backdrop blur under
 /// held stretch overscroll (`#7331`) and moved shaders to a dedicated thread (`#7315`).
 /// Falls back to `false` whenever [`is_reduced_motion()`] is active.
 pub fn is_glass_enabled() -> bool {
@@ -293,6 +296,10 @@ pub fn effective_scale(active_scale: f32) -> f32 {
 
 /// Builds a [`LayoutAnimation`] for `token`, collapsing to empty (instant) when
 /// [`is_reduced_motion()`] is active.
+///
+/// NSH 0.12.0 also applies OS Reduce Motion natively to `LayoutAnimation` and supports
+/// mid-animation interruption/redirection in place; checking [`is_reduced_motion()`] keeps
+/// Bento's 3-state [`MotionPreference::Reduced`] and unit tests deterministic.
 pub fn layout_animation(token: MotionToken) -> LayoutAnimation {
     if is_reduced_motion() {
         return LayoutAnimation::default();
@@ -328,9 +335,8 @@ pub fn shared_element_transition() -> Option<LayoutTransition> {
 /// Wraps a `shared_element` node as the sole child of an unclipped slot container.
 ///
 /// Prevents `nsh-core`'s `lift_shared` (`set_shared_z`) from emitting `MountItem::Insert`
-/// (restack) on the animating node itself when it has later siblings — which on NSH 0.9.0
-/// Android (`Mounter.insert`) cancels the in-flight `ValueAnimator` at `k = 0` and freezes
-/// the shared element at its source frame.
+/// (restack) on the animating node itself when it has later siblings — kept as a defensive
+/// wrapper after NSH 0.12.0 interrupted-motion improvements until verified on Android devices.
 pub fn shared_element_slot(child: impl IntoElement) -> View {
     view().w_full().h_full().child(child)
 }

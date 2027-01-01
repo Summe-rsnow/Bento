@@ -17,10 +17,13 @@ on:
         required: true
       nsh-version:
         type: string
-        default: v0.11.1
+        default: v0.12.0
       customize-innosetup:
         type: boolean
         default: true
+      create-desktop-shortcut:
+        type: boolean
+        default: false
       min-windows:
         type: string
         default: "10.0.19041"
@@ -68,7 +71,7 @@ jobs:
         shell: pwsh
         run: nsh package --target windows
 
-      - name: Customize Windows installer (admin, dir page, lzma2/ultra64, MinVersion, autostart cleanup)
+      - name: Customize Windows installer (admin, dir page, lzma2/ultra64, MinVersion, shortcuts, runasoriginaluser, autostart cleanup)
         if: inputs.customize-innosetup
         shell: pwsh
         env:
@@ -76,6 +79,7 @@ jobs:
           AUTOSTART_ID: ${{ inputs.autostart-id }}
           AUTOSTART_NAME: ${{ inputs.autostart-name }}
           MIN_WINDOWS: ${{ inputs.min-windows }}
+          CREATE_DESKTOP_SHORTCUT: ${{ inputs.create-desktop-shortcut }}
         run: |
           $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1)
           if (-not $iscc) {
@@ -146,6 +150,48 @@ jobs:
               $issContent = $issContent -replace '(?m)^\[Setup\]\r?$', "[Setup]`r`nMinVersion=$env:MIN_WINDOWS"
             }
 
+            # ISSUE-018: Ensure desktop shortcuts are unchecked by default unless explicitly requested.
+            if ($env:CREATE_DESKTOP_SHORTCUT -ne 'true') {
+              $issContent = [regex]::Replace($issContent, '(?m)^(Name:\s*"desktopicon"[^\r\n]*?)(\r?)$', {
+                param($m)
+                $line = $m.Groups[1].Value
+                $eol = $m.Groups[2].Value
+                if ($line -match '(?i)\bFlags:\s*([^\s;]+)') {
+                  $flags = $Matches[1]
+                  if ($flags -notmatch '(?i)\bunchecked\b') {
+                    $line = $line -replace '(?i)\bFlags:\s*[^\s;]+', "Flags: $flags unchecked"
+                  }
+                } else {
+                  $line = "$line; Flags: unchecked"
+                }
+                "$line$eol"
+              })
+            }
+
+            # ISSUE-019: Launch post-install app as the original non-elevated user so NTFS junctions
+            # and per-user environment variables match a normal launch (installer itself stays admin).
+            $issContent = [regex]::Replace($issContent, '(?ms)(^\[Run\]\r?\n)(.*?)(?=^\[|\z)', {
+              param($sec)
+              $header = $sec.Groups[1].Value
+              $body = [regex]::Replace($sec.Groups[2].Value, '(?m)^(Filename:[^\r\n]*?)(\r?)$', {
+                param($m)
+                $line = $m.Groups[1].Value
+                $eol = $m.Groups[2].Value
+                if ($line -notmatch '(?i)\brunasoriginaluser\b' -and $line -notmatch '(?i)\brunascurrentuser\b') {
+                  if ($line -match '(?i)\bFlags:\s*([^\r\n;]+)') {
+                    $flags = $Matches[1].Trim()
+                    $line = $line -replace '(?i)\bFlags:\s*[^\r\n;]+', "Flags: $flags runasoriginaluser"
+                  } else {
+                    $line = "$line; Flags: runasoriginaluser"
+                  }
+                }
+                "$line$eol"
+              })
+              "$header$body"
+            })
+
+            # Note: NSH 0.12.0's uninstaller automatically closes running apps without quitRequest;
+            # CurUninstallStepChanged is kept as a safeguard to clean up matching HKCU Run autostart values.
             $uninstallMatch = [regex]::Match($issContent, $uninstallPattern)
             if ($uninstallMatch.Success) {
               $preservedRegLines = @([regex]::Matches($uninstallMatch.Value, '(?m)^\s*RegDeleteKeyIncludingSubkeys\([^\r\n]+\);\s*$') | ForEach-Object { "  " + $_.Value.Trim() })

@@ -9,6 +9,7 @@ use std::fmt;
 
 use nsh_core::prelude::*;
 
+#[cfg(any(feature = "updater", test))]
 use crate::i18n::{self, BentoLocale, bento_locale_untracked};
 
 pub use dialog::{about_dialog, about_dialog_with_tagline, about_panel_with_tagline};
@@ -18,6 +19,7 @@ pub use semver::{
 
 #[cfg(feature = "updater")]
 use semver::MAX_RELEASE_BODY_BYTES;
+#[cfg(any(feature = "updater", test))]
 use semver::evaluate_release_response_localized;
 
 /// Static identity metadata for an application built on Bento.

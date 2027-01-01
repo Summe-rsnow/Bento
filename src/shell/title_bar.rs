@@ -22,8 +22,11 @@ pub fn title_bar_shell(
     center: impl IntoElement,
     right: impl IntoElement,
 ) -> TitleBarElement {
+    // NSH 0.12.0 (#8994): TitleBar horizontal padding now adds *into* window-button inset space
+    // instead of replacing it, so outer padding lives directly on `base_title_bar()`.
     base_title_bar()
         .h(move || px(window_title_bar().top.0.max(height)))
+        .px(px(16.0))
         .border_b_1()
         .border_color(move || theme().border)
         .child(
@@ -33,7 +36,6 @@ pub fn title_bar_shell(
                 .flex_row()
                 .items_center()
                 .gap_3()
-                .px(px(16.0))
                 .child(
                     view()
                         .flex_shrink_0()
