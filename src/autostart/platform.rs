@@ -11,6 +11,7 @@ use super::escaping::{macos_launch_agent_label, render_macos_plist};
 use super::escaping::{render_linux_desktop_entry, sanitize_identifier};
 
 /// Maximum allowed byte size when reading a Windows Run registry value.
+#[cfg(any(target_os = "windows", test))]
 const MAX_REG_VALUE_BYTES: u32 = 64 * 1024;
 
 #[cfg(any(target_os = "windows", test))]

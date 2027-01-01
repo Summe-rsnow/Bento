@@ -152,6 +152,8 @@ pub fn format_filetime_local(ft: i64) -> Option<String> {
         if !(1601..=MAX_SYSTEMTIME_YEAR).contains(&utc_year) {
             return None;
         }
+        // `libc::time_t` is `i64` on 64-bit Unix but may be `i32` on 32-bit targets.
+        #[allow(clippy::useless_conversion)]
         let time: libc::time_t = unix_secs.try_into().ok()?;
         let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
         // SAFETY: `time` and `tm` are valid aligned stack values; `localtime_r` initializes `tm`.
